@@ -10,7 +10,7 @@ to author.
 ## Who may do what
 
 Two distinct permissions, deliberately separated so writing and publishing are not the same
-authority ([apps/api/src/shared/authz/permissions.ts](apps/api/src/shared/authz/permissions.ts)):
+authority ([apps/api/src/shared/authz/permissions.ts](../../apps/api/src/shared/authz/permissions.ts)):
 
 | Permission | Allows |
 |---|---|
@@ -27,7 +27,7 @@ Hiding a control in the UI is never the boundary; every route re-checks the perm
 ## Content lifecycle
 
 `CONTENT_STATES` = `draft` → `in_review` → `published` → `archived`
-([modules/content/state.ts](apps/api/src/modules/content/state.ts)).
+([modules/content/state.ts](../../apps/api/src/modules/content/state.ts)).
 
 Permitted transitions are explicit, and nothing else is allowed:
 
@@ -79,8 +79,8 @@ Write plain text and structured fields; the rich-text path sanitizes markup serv
 
 The publish transition accepts an optional **`publishAt`** (`date-time`) on
 `POST /api/v1/admin/content/:id/transition`
-([content/routes.ts](apps/api/src/modules/content/routes.ts),
-[content/service.ts](apps/api/src/modules/content/service.ts)):
+([content/routes.ts](../../apps/api/src/modules/content/routes.ts),
+[content/service.ts](../../apps/api/src/modules/content/service.ts)):
 
 - omit it and the item publishes now (`publishedAt` = now);
 - give a **future** timestamp and the item enters `published` with that `publishedAt`, and
@@ -115,7 +115,7 @@ published before a team or tournament may reference it.
 
 ## Media
 
-[modules/media](apps/api/src/modules/media) (MEDIA-001..010/015). The rules that matter to an
+[modules/media](../../apps/api/src/modules/media) (MEDIA-001..010/015). The rules that matter to an
 author:
 
 ### Uploads are validated by their bytes

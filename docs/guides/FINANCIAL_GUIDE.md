@@ -8,7 +8,7 @@ This describes current behavior. Every gated or absent capability is named with 
 
 ## The value contract
 
-[apps/api/src/shared/money.ts](apps/api/src/shared/money.ts) (DATA-061, section 15.1):
+[apps/api/src/shared/money.ts](../../apps/api/src/shared/money.ts) (DATA-061, section 15.1):
 
 ```ts
 interface Money { assetCode: AssetCode; amountInteger: number; scale: number }
@@ -28,12 +28,12 @@ a value, which is why a rial amount can never be rendered as if it were Toman.
 
 ## Double-entry ledger
 
-[modules/ledger](apps/api/src/modules/ledger) — the immutable core. A posted transaction is
+[modules/ledger](../../apps/api/src/modules/ledger) — the immutable core. A posted transaction is
 never mutated; a mistake is corrected by a **compensating** transaction.
 
 ### Account types
 
-`ACCOUNT_TYPES` ([accounts.ts](apps/api/src/modules/ledger/accounts.ts)):
+`ACCOUNT_TYPES` ([accounts.ts](../../apps/api/src/modules/ledger/accounts.ts)):
 
 | Account type | Owner | Asset | May go negative |
 |---|---|---|---|
@@ -70,7 +70,7 @@ whatever the original touched.
 ### Integrity: constraints, not read-before-write
 
 The authority behind the invariants is **unique indexes**, not application checks
-([ledger/collections.ts](apps/api/src/modules/ledger/collections.ts)):
+([ledger/collections.ts](../../apps/api/src/modules/ledger/collections.ts)):
 
 | Index | Guarantees |
 |---|---|
@@ -94,13 +94,13 @@ one unit of work**.
 
 ## Holds
 
-[modules/holds](apps/api/src/modules/holds) — a reservation against a Dragon Coin balance.
+[modules/holds](../../apps/api/src/modules/holds) — a reservation against a Dragon Coin balance.
 States: `active`, `partially_captured` (open) → `captured`, `released`, `expired`, `cancelled`
 (terminal). A terminal hold cannot change.
 
 **Purposes and transfer relationships are code-owned. A client never chooses a source,
 destination, treasury, escrow or prize account.** `HOLD_PURPOSES`
-([purposes.ts](apps/api/src/modules/holds/purposes.ts)):
+([purposes.ts](../../apps/api/src/modules/holds/purposes.ts)):
 
 | Purpose | Enabled | Capture destination | Partial capture | Gate |
 |---|---|---|---|---|
@@ -131,7 +131,7 @@ No module routes around this boundary: there is no other peer-transfer path in t
 
 ## Payments
 
-[modules/payments](apps/api/src/modules/payments) — **a deterministic mock provider only.**
+[modules/payments](../../apps/api/src/modules/payments) — **a deterministic mock provider only.**
 No live payment provider is integrated anywhere in the repository.
 
 - `PAYMENTS_MOCK_ENABLED` is **fail-closed in production**: enabled by default outside
@@ -163,9 +163,9 @@ transaction that preserves the original evidence.
 
 ## Prizes and payouts
 
-[modules/prizes](apps/api/src/modules/prizes) — cash entitlements with the states
+[modules/prizes](../../apps/api/src/modules/prizes) — cash entitlements with the states
 `pending`, `approved`, `paid`, `failed` and `superseded`
-([prizes/state.ts](apps/api/src/modules/prizes/state.ts)):
+([prizes/state.ts](../../apps/api/src/modules/prizes/state.ts)):
 
 - **dual control** — `approve` is gated on `finance.manage` and `pay` on `finance.approve`,
   so the actor who approves an entitlement is not the one who settles it;

@@ -1,5 +1,5 @@
 /**
- * Development demo-data seeder (see DEMO_DATA.md).
+ * Development demo-data seeder (see docs/guides/DEMO_DATA.md).
  *
  * Usage (inside the dev API container, compiled):
  *   node apps/api/dist/seed-demo.js            # idempotent populate
@@ -107,7 +107,7 @@ async function main(): Promise<void> {
     console.log('\nDemo data summary (records newly created vs reused):');
     for (const line of summary.lines()) console.log(line);
     console.log('\nOpen the app at: http://localhost:8080');
-    console.log('Sign in with any demo mobile (see DEMO_DATA.md). Request the OTP through the normal');
+    console.log('Sign in with any demo mobile (see docs/guides/DEMO_DATA.md). Request the OTP through the normal');
     console.log('sign-in screen, then read the code from the dev SMS inbox — no code is printed here.');
   } catch (error) {
     console.error(`Demo seed failed: ${error instanceof AppError ? error.message : String(error)}`);
