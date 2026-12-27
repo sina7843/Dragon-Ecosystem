@@ -136,6 +136,18 @@ describe('OTP request', () => {
     }
     assert.ok(responses.includes(429), 'the limiter never triggered');
   });
+
+  test('a caller blocked by IP stops spending the quota of the number it targets', async () => {
+    const from = (remoteAddress: string, mobile: string) =>
+      app.inject({ method: 'POST', url: '/api/v1/auth/otp/request', payload: { mobile }, remoteAddress });
+    for (let index = 0; index < config.auth.otpRequestsPerIp; index += 1) {
+      await from('203.0.113.20', `0912${String(8_000_000 + index)}`);
+    }
+    for (let index = 0; index <= config.auth.otpRequestsPerMobile; index += 1) {
+      assert.equal((await from('203.0.113.20', MOBILE)).statusCode, 429);
+    }
+    assert.equal((await from('203.0.113.21', MOBILE)).statusCode, 202, 'the owner of the number was locked out');
+  });
 });
 
 describe('OTP verification', () => {
@@ -214,6 +226,26 @@ describe('OTP verification', () => {
       payload: { mobile: MOBILE, code }
     });
     assert.equal(response.statusCode, 422);
+  });
+
+  test('parallel guesses cannot exceed the attempt cap', async () => {
+    await requestOtp();
+    await Promise.all(
+      Array.from({ length: config.auth.otpMaxAttempts * 3 }, () =>
+        app.inject({ method: 'POST', url: '/api/v1/auth/otp/verify', payload: { mobile: MOBILE, code: 'wrong0' } })
+      )
+    );
+    const failed = await fixture.database.db.collection(IDENTITY_COLLECTIONS.securityEvents).countDocuments({ type: 'otp.failed' });
+    assert.equal(failed, config.auth.otpMaxAttempts);
+  });
+
+  test('one address cannot keep guessing across many numbers', async () => {
+    const guess = (index: number, remoteAddress = '203.0.113.30') =>
+      app.inject({ method: 'POST', url: '/api/v1/auth/otp/verify', payload: { mobile: `0912${String(8_100_000 + index)}`, code: '000000' }, remoteAddress });
+    const limit = config.auth.otpRequestsPerIp * config.auth.otpMaxAttempts;
+    for (let index = 0; index < limit; index += 1) assert.equal((await guess(index)).statusCode, 422);
+    assert.equal((await guess(limit)).statusCode, 429);
+    assert.equal((await guess(limit, '203.0.113.31')).statusCode, 422);
   });
 
   test('a returning user reuses the same account (UC-001)', async () => {
