@@ -29,6 +29,7 @@ import { SeoService, registerSeoRoutes, type SitemapEntry, type SitemapSource, t
 import { seedSystemConfiguration } from './shared/db/seed.ts';
 import { ANONYMOUS_ACTOR, createRequestContext, type RequestContext } from './shared/context.ts';
 import { utcNow } from './shared/events.ts';
+import { isEntityId } from './shared/ids.ts';
 import { ForbiddenError, NotFoundError, toErrorBody } from './shared/errors.ts';
 import { commonErrorResponses, sharedSchemas } from './http/schemas.ts';
 
@@ -109,9 +110,12 @@ declare module 'fastify' {
 
 export function buildServer(config: AppConfig, deps: ServerDependencies): FastifyInstance {
   const app = Fastify({
-    // Correlation ID for every request (Requirements section 28.1).
-    genReqId: () => randomUUID(),
-    requestIdHeader: 'x-correlation-id',
+    // Correlation ID for every request (Requirements section 28.1). It is stored in audit
+    // rows, so an inbound value is kept only when it is a UUID; anything else is replaced.
+    genReqId: (request) => {
+      const inbound = request.headers['x-correlation-id'];
+      return isEntityId(inbound) ? inbound : randomUUID();
+    },
     // Trust X-Forwarded-For only from the configured reverse proxy, so per-IP
     // rate limits key on the real client behind nginx and cannot be spoofed by a
     // direct caller (SEC-009).

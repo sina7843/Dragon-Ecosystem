@@ -201,6 +201,17 @@ describe('authorization (IDOR and privilege escalation)', () => {
   });
 });
 
+describe('update input', () => {
+  test('a query operator or an unknown visibility is refused before it reaches the database', async () => {
+    const owner = await registerUser();
+    const team = await createTeam(owner.cookie, await publishedGame());
+    for (const payload of [{ gameId: { $ne: null } }, { name: { $gt: '' } }, { visibility: 'everyone' }]) {
+      const response = await app.inject({ method: 'PUT', url: `/api/v1/teams/${team.id}`, ...auth(owner.cookie), payload });
+      assert.equal(response.statusCode, 400, JSON.stringify(payload));
+    }
+  });
+});
+
 describe('invitations (TEAM-004, TEAM-005)', () => {
   test('accept creates exactly one membership and is idempotent', async () => {
     const owner = await registerUser();

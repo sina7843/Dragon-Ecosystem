@@ -103,6 +103,14 @@ describe('games authorization', () => {
   });
 });
 
+test('a query operator is refused in place of a slug or a name', async () => {
+  const publisher = await loginAs('content_publisher');
+  for (const payload of [{ ...validGame, slug: { $ne: null } }, { translations: { fa: { name: { $gt: '' } }, en: { name: 'x' } } }]) {
+    const response = await app.inject({ method: 'POST', url: '/api/v1/admin/games', ...auth(publisher.cookie), payload });
+    assert.equal(response.statusCode, 400, JSON.stringify(payload));
+  }
+});
+
 describe('games publication', () => {
   test('publishing requires both localized names', async () => {
     const publisher = await loginAs('content_publisher');

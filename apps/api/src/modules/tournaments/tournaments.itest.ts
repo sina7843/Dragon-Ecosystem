@@ -149,6 +149,18 @@ describe('creation validation', () => {
     assert.equal(res.json<{ error: { fieldErrors: Array<{ code: string }> } }>().error.fieldErrors[0]?.code, 'INVALID_GAME');
   });
 
+  test('a query operator is refused in place of an id or an option', async () => {
+    const admin = await loginAs('tournament_organizer');
+    const gameId = await publishedGame();
+    const draft = await createDraft(admin.cookie, gameId);
+    for (const override of [{ gameId: { $ne: null } }, { slug: { $gt: '' } }, { approvalMode: { $ne: '' } }]) {
+      const create = await app.inject({ method: 'POST', url: '/api/v1/admin/tournaments', ...auth(admin.cookie), payload: completeDraft(gameId, override) });
+      assert.equal(create.statusCode, 400, JSON.stringify(override));
+      const update = await app.inject({ method: 'PUT', url: `/api/v1/admin/tournaments/${draft.id}`, ...auth(admin.cookie), payload: { expectedVersion: draft.version, ...override } });
+      assert.equal(update.statusCode, 400, JSON.stringify(override));
+    }
+  });
+
   test('cross-field date ordering is rejected on save', async () => {
     const admin = await loginAs('tournament_organizer');
     const gameId = await publishedGame();

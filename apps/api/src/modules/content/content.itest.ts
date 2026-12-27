@@ -160,6 +160,14 @@ describe('authoring authorization', () => {
   });
 });
 
+test('a query operator is refused in place of a game id or a slug', async () => {
+  const author = await loginAs('content_author');
+  for (const override of [{ gameId: { $ne: null } }, { slugs: { fa: { $gt: '' }, en: 'x' } }]) {
+    const response = await app.inject({ method: 'POST', url: '/api/v1/admin/content', ...auth(author.cookie), payload: { ...completeDraft, ...override } });
+    assert.equal(response.statusCode, 400, JSON.stringify(override));
+  }
+});
+
 describe('publication rules', () => {
   test('publishing is blocked unless both locales are complete (CONTENT-004)', async () => {
     const publisher = await loginAs('content_publisher');

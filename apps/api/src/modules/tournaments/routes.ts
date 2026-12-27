@@ -95,6 +95,79 @@ function publicDetail(t: TournamentRecord, locale: Locale) {
   };
 }
 
+const nullableString = { type: ['string', 'null'] } as const;
+const localizedText = { type: 'object', additionalProperties: false, properties: { fa: { type: 'string' }, en: { type: 'string' } } } as const;
+const tournamentTranslation = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    name: { type: 'string' },
+    summary: { type: 'string' },
+    description: { type: 'string' },
+    seoTitle: { type: 'string' },
+    seoDescription: { type: 'string' }
+  }
+} as const;
+
+/**
+ * Shapes only. Ranges and most allowed values stay with the service, whose 422 names the
+ * offending field; the enums here are the ones it takes as given.
+ */
+const tournamentFields = {
+  slug: { type: 'string' },
+  translations: { type: 'object', additionalProperties: false, properties: { fa: tournamentTranslation, en: tournamentTranslation } },
+  gameId: { type: 'string' },
+  participantType: { type: 'string' },
+  capacity: { type: 'number' },
+  registration: { type: 'object', additionalProperties: false, properties: { opensAt: nullableString, closesAt: nullableString } },
+  schedule: { type: 'object', additionalProperties: false, properties: { startAt: nullableString, endAt: nullableString } },
+  format: { type: 'string' },
+  ruleProfile: { type: 'object', additionalProperties: false, properties: { text: localizedText } },
+  approvalMode: { type: 'string', enum: ['automatic', 'manual'] },
+  waitlistMode: { type: 'string', enum: ['enabled', 'disabled'] },
+  eligibility: {
+    type: 'object',
+    additionalProperties: false,
+    properties: { minAge: { type: ['number', 'null'] }, requireCompleteProfile: { type: 'boolean' }, requireGameIdentity: { type: 'boolean' } }
+  },
+  questions: {
+    type: 'array',
+    items: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        key: { type: 'string' },
+        prompt: localizedText,
+        type: { type: 'string' },
+        required: { type: 'boolean' },
+        options: { type: 'array', items: localizedText },
+        page: { type: 'number' }
+      }
+    }
+  },
+  fee: {
+    type: 'object',
+    additionalProperties: false,
+    properties: { kind: { type: 'string' }, tomanAmount: { type: 'number' }, dragonCoinAmount: { type: 'number' } }
+  },
+  refundPolicy: { type: 'object', additionalProperties: false, properties: { kind: { type: 'string' }, text: localizedText } },
+  prizes: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      placements: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          properties: { rank: { type: 'number' }, tomanAmount: { type: 'number' }, dragonCoinAmount: { type: 'number' } }
+        }
+      }
+    }
+  },
+  coverImageUrl: nullableString
+} as const;
+
 export function registerTournamentsRoutes(app: FastifyInstance, deps: TournamentsDeps): void {
   const guards = createSessionGuards(deps.identity);
   const gate = () => ({ preHandler: [guards.requireSession, requirePermission(deps.authorization, PERMISSIONS.tournamentManage)] });
@@ -260,7 +333,7 @@ export function registerTournamentsRoutes(app: FastifyInstance, deps: Tournament
       schema: {
         tags: ['tournaments'],
         summary: 'Create a tournament draft.',
-        body: { type: 'object', additionalProperties: true, required: ['gameId'], properties: { gameId: { type: 'string' } } },
+        body: { type: 'object', additionalProperties: false, required: ['gameId'], properties: tournamentFields },
         response: { 201: { type: 'object', additionalProperties: true }, ...errorResponses }
       }
     },
@@ -299,7 +372,7 @@ export function registerTournamentsRoutes(app: FastifyInstance, deps: Tournament
         tags: ['tournaments'],
         summary: 'Update a draft tournament.',
         params: idParam,
-        body: { type: 'object', additionalProperties: true, required: ['expectedVersion'], properties: { expectedVersion: { type: 'integer', minimum: 1 } } },
+        body: { type: 'object', additionalProperties: false, required: ['expectedVersion'], properties: { ...tournamentFields, expectedVersion: { type: 'integer', minimum: 1 } } },
         response: { 200: { type: 'object', additionalProperties: true }, ...errorResponses }
       }
     },

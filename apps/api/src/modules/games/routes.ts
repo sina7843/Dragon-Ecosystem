@@ -36,6 +36,30 @@ function adminView(game: GameRecord) {
   return { id: _id, ...rest };
 }
 
+const gameTranslation = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    name: { type: 'string' },
+    description: { type: 'string' },
+    body: { type: 'string' },
+    seoTitle: { type: 'string' },
+    seoDescription: { type: 'string' }
+  }
+} as const;
+
+const gameBody = {
+  type: 'object',
+  required: ['translations'],
+  additionalProperties: false,
+  properties: {
+    slug: { type: 'string' },
+    translations: { type: 'object', additionalProperties: false, properties: { fa: gameTranslation, en: gameTranslation } },
+    coverImageUrl: { type: ['string', 'null'] },
+    expectedVersion: { type: 'integer', minimum: 1 }
+  }
+} as const;
+
 export function registerGamesRoutes(app: FastifyInstance, deps: GamesDeps): void {
   const guards = createSessionGuards(deps.identity);
   const gate = () => ({
@@ -141,7 +165,7 @@ export function registerGamesRoutes(app: FastifyInstance, deps: GamesDeps): void
       schema: {
         tags: ['games'],
         summary: 'Create a game (draft).',
-        body: { type: 'object', additionalProperties: true, required: ['translations'], properties: {} },
+        body: gameBody,
         response: { 201: { type: 'object', additionalProperties: true }, ...errorResponses }
       }
     },
@@ -178,7 +202,7 @@ export function registerGamesRoutes(app: FastifyInstance, deps: GamesDeps): void
         tags: ['games'],
         summary: 'Update a game.',
         params: { type: 'object', required: ['id'], additionalProperties: false, properties: { id: { type: 'string' } } },
-        body: { type: 'object', additionalProperties: true, required: ['translations'], properties: {} },
+        body: gameBody,
         response: { 200: { type: 'object', additionalProperties: true }, ...errorResponses }
       }
     },

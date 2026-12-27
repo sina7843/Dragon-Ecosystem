@@ -148,7 +148,7 @@ export function registerCompetitionsRoutes(app: FastifyInstance, deps: Competiti
 
   app.post(
     '/admin/tournaments/:id/competition',
-    { ...gate(), schema: { tags: ['competitions'], summary: 'Generate the competition from approved registrations.', params: idParam, body: { type: 'object', additionalProperties: true, properties: {} }, response: { 201: { type: 'object', additionalProperties: true }, ...errorResponses } } },
+    { ...gate(), schema: { tags: ['competitions'], summary: 'Generate the competition from approved registrations.', params: idParam, body: { type: 'object', additionalProperties: false, properties: { seed: { type: 'string', minLength: 1, maxLength: 200 }, legs: { type: 'number' }, targetRounds: { type: 'number' }, manualGraph: { type: 'object', additionalProperties: true } } }, response: { 201: { type: 'object', additionalProperties: true }, ...errorResponses } } },
     async (request, reply) => {
       const competition = await deps.competitions.generate(request.requestContext, (request.params as { id: string }).id, request.body as Parameters<CompetitionsService['generate']>[2]);
       reply.status(201);

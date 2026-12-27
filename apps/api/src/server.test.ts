@@ -138,12 +138,16 @@ test('the CSRF origin guard rejects a cross-origin browser mutation only when a 
 });
 
 test('an inbound correlation id is preserved for request tracing', async () => {
-  const response = await app.inject({
-    method: 'GET',
-    url: '/health',
-    headers: { 'x-correlation-id': 'upstream-correlation-1' }
-  });
-  assert.equal(response.headers['x-correlation-id'], 'upstream-correlation-1');
+  const id = '3f1c9a52-7a3e-4c0f-9a51-0d6f5b1f2c44';
+  const response = await app.inject({ method: 'GET', url: '/health', headers: { 'x-correlation-id': id } });
+  assert.equal(response.headers['x-correlation-id'], id);
+});
+
+test('an inbound correlation id that is not a UUID is replaced, never stored or echoed', async () => {
+  for (const id of ['upstream-correlation-1', 'x'.repeat(4000)]) {
+    const response = await app.inject({ method: 'GET', url: '/health', headers: { 'x-correlation-id': id } });
+    assert.match(String(response.headers['x-correlation-id']), /^[0-9a-f]{8}-[0-9a-f-]{27}$/);
+  }
 });
 
 test('unknown routes return the standard error envelope', async () => {

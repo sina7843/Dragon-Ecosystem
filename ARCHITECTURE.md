@@ -46,7 +46,7 @@ identity · profile · content · games · teams · tournaments · competition �
 |---|---|
 | API surface | Versioned under `/api/v1` (section 15.1). `/health` sits outside the versioned surface. |
 | Errors | Single envelope: `code`, `message`, `fieldErrors`, `correlationId`, `retryable` (section 15.2). Server messages are never leaked for 5xx (SEC-018). |
-| Correlation | Every request carries `x-correlation-id`, inbound value preserved, echoed on the response (section 28.1). |
+| Correlation | Every request carries `x-correlation-id`, an inbound UUID preserved and anything else replaced, echoed on the response (section 28.1). |
 | Configuration | Validated at startup; production fails fast on a missing `MONGODB_URI` (section 32.3). |
 | Health | `/health` is liveness only (section 28.4). Readiness arrives with the first real dependency in DRAGON-01. |
 | Locales | `fa` and `en`; Persian is the fallback; locale is a route prefix (`/fa`, `/en`) so direct URL refresh works. |
