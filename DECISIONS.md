@@ -6,9 +6,8 @@ Use this file only for material implementation clarifications not already settle
 
 1. `IMPLEMENTATION_DECISIONS.md`
 2. `Requirements.md`
-3. The active staged prompt in `prompts/`
-4. Existing repository conventions and tests
-5. A small documented assumption, recorded in this file
+3. Existing repository conventions and tests
+4. A small documented assumption, recorded in this file
 
 ## Status of approved decisions
 

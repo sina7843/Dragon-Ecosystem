@@ -4,13 +4,12 @@ Status: foundation established by DRAGON-00. Domain modules arrive in later prom
 
 ## 1. Authority order
 
-Implementation follows this precedence (CLAUDE.md, `IMPLEMENTATION_DECISIONS.md` section 1):
+Implementation follows this precedence (`IMPLEMENTATION_DECISIONS.md` section 1):
 
 1. `IMPLEMENTATION_DECISIONS.md`
 2. `Requirements.md`
-3. The active staged prompt in `prompts/`
-4. Existing repository conventions and tests
-5. A small documented assumption, recorded in `DECISIONS.md`
+3. Existing repository conventions and tests
+4. A small documented assumption, recorded in `DECISIONS.md`
 
 A lower-priority document never weakens an approved security, privacy, financial, or product decision.
 

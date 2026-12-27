@@ -18,9 +18,10 @@ playwright-report/
 *.pfx
 secrets/
 
-# local Claude state
-.claude/settings.local.json
-.claude/agent-memory-local/
+# local assistant files
+.claude/
+CLAUDE.md
+prompts/
 
 # editors and OS
 .vscode/
@@ -34,12 +35,9 @@ npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
 
-# generated prompt clipboard backup
-.dragon-current-prompt.txt
-
 # local recovery artifacts
 .dragon-backups/
 
-# imported Claude Design reference (read-only source for the redesign)
+# imported design reference (read-only source for the redesign)
 .design-ref/
 
