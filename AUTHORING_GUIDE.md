@@ -125,16 +125,21 @@ author:
 1. bounds the work **before** decoding — a base64 string longer than the size cap is rejected
    without allocating, since base64 expands bytes by ~4/3;
 2. rejects non-base64, empty, and over-cap uploads (`mediaMaxBytes`, default 5 MB,
-   configurable);
+   configurable up to 16 MB, because an asset is one MongoDB document);
 3. detects the image type from the **magic-byte signature** (`detectImageType`) — never from a
    filename or a client-supplied MIME type (MEDIA-002);
-4. computes the SHA-256 of the bytes, which is the **content address** (MEDIA-007) and also
+4. removes embedded metadata (EXIF including GPS position, XMP, comments), keeping only the
+   orientation and colour profile;
+5. computes the SHA-256 of the remaining bytes, which is the **content address** (MEDIA-007) and also
    **deduplicates identical uploads**;
-5. stores the bytes through the storage adapter and records the asset as `staged`.
+6. stores the bytes through the storage adapter and records the asset as `staged`.
 
 Accepted types are the image signatures `detectImageType` recognizes (PNG, JPEG, WEBP — the
 same set the picker advertises). An unrecognized signature is refused whatever the file is
 named.
+
+Players upload through `POST /api/v1/media`, which publishes at once. It is limited to 30
+uploads an hour and 100 MB in total per account; staff accounts are exempt.
 
 ### Staged until explicitly published
 

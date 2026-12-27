@@ -3,11 +3,13 @@ import type { Db } from 'mongodb';
 import type { Database } from '../../shared/db/client.ts';
 import { runUnitOfWork } from '../../shared/db/unit-of-work.ts';
 import type { RequestContext } from '../../shared/context.ts';
-import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors.ts';
+import { ConflictError, NotFoundError, RateLimitError, ValidationError } from '../../shared/errors.ts';
 import { utcNow } from '../../shared/events.ts';
 import { newId, type EntityId } from '../../shared/ids.ts';
 import { clampLimit, decodeCursor, toPage, type Page } from '../../shared/pagination.ts';
+import { consumeRateLimit } from '../identity/rate-limit.ts';
 import { MEDIA_COLLECTIONS } from './collections.ts';
+import { stripImageMetadata } from './metadata.ts';
 import type { MediaStorage } from './storage.ts';
 import { detectImageType, type LocalizedAlt, type MediaRecord } from './state.ts';
 
@@ -24,6 +26,10 @@ import { detectImageType, type LocalizedAlt, type MediaRecord } from './state.ts
 export interface MediaReferences {
   isReferenced(publicUrl: string): Promise<boolean>;
 }
+
+/** Generous for avatars, team logos, and registration answers. Staff are exempt (see routes). */
+export const SELF_SERVICE_UPLOADS_PER_HOUR = 30;
+export const SELF_SERVICE_QUOTA_BYTES = 100_000_000;
 
 export interface MediaConfigView {
   mediaMaxBytes: number;
@@ -62,6 +68,23 @@ export class MediaService {
   }
 
   /**
+   * Limits player uploads, which any signed-in account can make and which publish at once:
+   * a request rate plus a total stored size per account.
+   */
+  async assertUploadAllowed(accountId: EntityId): Promise<void> {
+    const { allowed } = await consumeRateLimit(this.#db, `media_upload:${accountId}`, SELF_SERVICE_UPLOADS_PER_HOUR, 3600);
+    if (!allowed) throw new RateLimitError('Too many uploads. Try again later.');
+    // ponytail: sums the account's assets without an index and can overshoot by the uploads
+    // in flight; add a createdBy index or a running counter if the library grows large.
+    const [stored] = await this.#media()
+      .aggregate<{ bytes: number }>([{ $match: { createdBy: accountId } }, { $group: { _id: null, bytes: { $sum: '$byteSize' } } }])
+      .toArray();
+    if ((stored?.bytes ?? 0) >= SELF_SERVICE_QUOTA_BYTES) {
+      throw new ConflictError('MEDIA_QUOTA_EXCEEDED', 'Your upload storage is full.');
+    }
+  }
+
+  /**
    * Accepts a base64-encoded upload, validates it by content, stores the bytes, and
    * records a nonpublic (`staged`) asset. Identical content deduplicates to the existing
    * asset (content-addressed). The client filename and MIME are never trusted.
@@ -89,6 +112,8 @@ export class MediaService {
     if (detected === null) {
       throw new ValidationError('The file type is not allowed.', [{ field: 'data', code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Allowed image types: PNG, JPEG, WEBP.' }]);
     }
+
+    bytes = stripImageMetadata(bytes, detected.contentType);
 
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     // Dedup: identical content is one asset (content-addressed).
