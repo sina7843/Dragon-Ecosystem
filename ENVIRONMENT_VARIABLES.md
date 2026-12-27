@@ -2,7 +2,7 @@
 
 Required by Requirements section 34.5 and DOC-004.
 
-Claude Code never creates or reads a real `.env`. Copy `.env.example` manually, or run `06-CREATE-LOCAL-ENV.cmd`, when a local file is needed. Secrets are never committed (SEC-011).
+The repository never holds a real `.env`. Copy `.env.example` manually, or run `06-CREATE-LOCAL-ENV.cmd`, when a local file is needed. Secrets are never committed (SEC-011).
 
 ## Runtime variables
 

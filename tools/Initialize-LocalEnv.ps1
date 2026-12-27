@@ -14,4 +14,4 @@ if ((Test-Path $target) -and -not $Force) {
 }
 Copy-Item -LiteralPath $example -Destination $target -Force:$Force
 Write-Host "Created local environment file: $target" -ForegroundColor Green
-Write-Host 'Claude is intentionally blocked from reading this file. Edit real local values yourself.'
+Write-Host 'Edit it to set real local values. It is never committed.'

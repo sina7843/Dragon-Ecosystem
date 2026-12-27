@@ -10,7 +10,7 @@ Initial locales	Persian (fa) and English (en)
 Primary jurisdiction	Iran
 Hosting direction	Arvan Cloud services
 Last updated	2026-07-14
-Primary source of truth	This document is the product baseline. Implementation precedence is defined by CLAUDE.md and IMPLEMENTATION_DECISIONS.md: security/verifier controls first, then approved implementation decisions, then the active staged prompt, then this document. Approved product changes MUST update this document and REQUIREMENTS_TRACEABILITY.md.
+Primary source of truth	This document is the product baseline. Implementation precedence is defined by IMPLEMENTATION_DECISIONS.md: security controls first, then approved implementation decisions, then this document. Approved product changes MUST update this document and REQUIREMENTS_TRACEABILITY.md.
 1.1 Source Information
 
 This document is derived from the supplied Dragon Ecosystem product brief and the subsequent clarification decisions.
