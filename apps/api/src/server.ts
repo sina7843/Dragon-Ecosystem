@@ -453,7 +453,9 @@ export function buildIdentity(database: Database, config: AppConfig): { service:
     config.sms.provider === 'kavenegar' && config.sms.kavenegar !== null
       ? new KavenegarSmsAdapter(database.db, { apiKey: config.sms.kavenegar.apiKey, otpTemplate: config.sms.kavenegar.otpTemplate })
       : new MockSmsAdapter(database.db, config.env);
-  return { service: new IdentityService(database, config.auth, sms, config.env), db: database.db };
+  const authorization = new AuthorizationService(database.db);
+  const isSuperAdmin = async (accountId: string) => (await authorization.effectivePermissions(accountId)).isSuperAdmin();
+  return { service: new IdentityService(database, config.auth, sms, config.env, isSuperAdmin), db: database.db };
 }
 
 /** Wires the administration module to a live database. */

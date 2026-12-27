@@ -34,6 +34,8 @@ export async function seedPrizes(services: Services, summary: SeedSummary, users
   const operator = users.get('op-finance') ?? users.get('admin-super');
   if (operator === undefined) return;
   const ctx = () => accountContext(operator.accountId, ['finance_operator', 'platform_administrator']);
+  // Paying needs a second person, so the super administrator settles what finance approved.
+  const payer = users.get('admin-super');
 
   const candidates = (await db
     .collection('tournaments')
@@ -78,8 +80,8 @@ export async function seedPrizes(services: Services, summary: SeedSummary, users
       current = { ...current, state: approved.state, version: approved.version };
       advanced += 1;
     }
-    if (target === 'paid' && current.state === 'approved') {
-      await services.prizes.payEntitlement(ctx(), current._id, {
+    if (target === 'paid' && current.state === 'approved' && payer !== undefined && payer !== operator) {
+      await services.prizes.payEntitlement(accountContext(payer.accountId, ['super_administrator']), current._id, {
         expectedVersion: current.version,
         reason: 'Demo: settled off-platform.',
         settlementEvidence: `demo-settlement-${current._id.slice(0, 8)}`

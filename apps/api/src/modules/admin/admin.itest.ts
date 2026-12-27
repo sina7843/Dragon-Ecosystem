@@ -182,6 +182,34 @@ describe('privilege escalation is prevented', () => {
     assert.equal(response.statusCode, 201);
   });
 
+  test('nobody can assign a role to their own account, not even a super administrator', async () => {
+    for (const holder of ['platform_administrator', 'super_administrator']) {
+      const actor = await loginAs(holder);
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/v1/admin/users/${actor.accountId}/roles`,
+        ...auth(actor.cookie),
+        payload: { role: 'support_operator', reason: 'widen my own access' }
+      });
+      assert.equal(response.statusCode, 403, `${holder} assigned a role to itself`);
+    }
+  });
+
+  test('only a super administrator can grant a finance role (ROLE-025)', async () => {
+    const platform = await loginAs('platform_administrator');
+    const superAdmin = await loginAs('super_administrator');
+    const target = await login();
+    const grantRole = (cookie: string, role: string) =>
+      app.inject({ method: 'POST', url: `/api/v1/admin/users/${target.accountId}/roles`, ...auth(cookie), payload: { role, reason: 'staffing' } });
+
+    for (const role of ['finance_operator', 'financial_approver']) {
+      assert.equal((await grantRole(platform.cookie, role)).statusCode, 403, `platform administrator granted ${role}`);
+      assert.equal((await grantRole(superAdmin.cookie, role)).statusCode, 201);
+    }
+    // An ordinary role stays within the platform administrator's reach.
+    assert.equal((await grantRole(platform.cookie, 'support_operator')).statusCode, 201);
+  });
+
   test('an unknown role is rejected', async () => {
     const superAdmin = await loginAs('super_administrator');
     const target = await login();
@@ -237,6 +265,18 @@ describe('suspension is audited and reason-gated (ADMIN-002, AUTH-010)', () => {
     assert.ok(events.every((event) => typeof event['reason'] === 'string' && event['reason'].length > 0));
   });
 
+  test('only a super administrator can suspend a super administrator', async () => {
+    const platform = await loginAs('platform_administrator');
+    const superAdmin = await loginAs('super_administrator');
+    const target = await loginAs('super_administrator');
+    const suspend = (cookie: string) =>
+      app.inject({ method: 'POST', url: `/api/v1/admin/users/${target.accountId}/suspend`, ...auth(cookie), payload: { reason: 'takeover attempt' } });
+
+    assert.equal((await suspend(platform.cookie)).statusCode, 403);
+    assert.equal((await app.inject({ method: 'GET', url: '/api/v1/account/sessions', ...auth(target.cookie) })).statusCode, 200);
+    assert.equal((await suspend(superAdmin.cookie)).statusCode, 204);
+  });
+
   test('a suspension without a reason is rejected at the request boundary', async () => {
     const admin = await loginAs('platform_administrator');
     const target = await login();
@@ -262,6 +302,31 @@ describe('versioned configuration with dual control (ADMIN-003, ADMIN-009)', () 
     });
     assert.equal(response.statusCode, 201);
     assert.equal(response.json<{ state: string }>().state, 'active');
+  });
+
+  test('a proposal that fails to save leaves the active version active', async () => {
+    const operator = await loginAs('platform_administrator');
+    const propose = (value: unknown) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/admin/configuration',
+        ...auth(operator.cookie),
+        payload: { key: 'feature.atomic', value, reason: 'atomicity' }
+      });
+    const first = await propose({ enabled: true });
+    assert.equal(first.statusCode, 201, first.body);
+
+    // Make the insert fail after the previous version has been superseded.
+    const { db } = fixture.database;
+    const name = ADMIN_COLLECTIONS.configurationVersions;
+    await db.command({ collMod: name, validator: { version: { $lt: 2 } } });
+    try {
+      assert.equal((await propose({ enabled: false })).statusCode, 500);
+    } finally {
+      await db.command({ collMod: name, validator: {} });
+    }
+    const states = await db.collection(name).find({ key: 'feature.atomic' }).project({ _id: 0, state: 1 }).toArray();
+    assert.deepEqual(states, [{ state: 'active' }]);
   });
 
   test('a high-risk key needs a different actor to approve it', async () => {

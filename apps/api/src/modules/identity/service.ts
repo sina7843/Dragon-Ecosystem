@@ -106,12 +106,15 @@ export class IdentityService {
   readonly #config: AuthConfig;
   readonly #sms: SmsAdapter;
   readonly #env: Environment;
+  /** Role data belongs to the admin module, so the composition root supplies this check. */
+  readonly #isSuperAdmin: (accountId: EntityId) => Promise<boolean>;
 
-  constructor(database: Database, config: AuthConfig, sms: SmsAdapter, env: Environment) {
+  constructor(database: Database, config: AuthConfig, sms: SmsAdapter, env: Environment, isSuperAdmin: (accountId: EntityId) => Promise<boolean>) {
     this.#database = database;
     this.#config = config;
     this.#sms = sms;
     this.#env = env;
+    this.#isSuperAdmin = isSuperAdmin;
   }
 
   get #db() {
@@ -548,6 +551,11 @@ export class IdentityService {
     if (reason.trim() === '') throw new ValidationError('A reason is required.');
     const account = await accounts(this.#db).findOne({ _id: accountId });
     if (account === null) throw new NotFoundError('Unknown account.');
+    // Every suspend path ends here, so a lower role cannot lock out a super administrator.
+    const actorId = context.actor.accountId;
+    if ((await this.#isSuperAdmin(accountId)) && (actorId === null || !(await this.#isSuperAdmin(actorId)))) {
+      throw new ForbiddenError('Only a super administrator can change that account.');
+    }
     // Transitioning to the current state is an idempotent no-op. This keeps a caller that
     // pairs a suspension with other state (e.g. moderation acting on a case) safely
     // retryable: a retry after a partial failure re-issues the suspend without hitting
