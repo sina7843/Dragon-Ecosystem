@@ -2,7 +2,7 @@ import type { Db } from 'mongodb';
 import type { Database } from '../../shared/db/client.ts';
 import { runUnitOfWork } from '../../shared/db/unit-of-work.ts';
 import type { RequestContext } from '../../shared/context.ts';
-import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors.ts';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.ts';
 import { utcNow } from '../../shared/events.ts';
 import { newId, type EntityId } from '../../shared/ids.ts';
 import { clampLimit, decodeCursor, toPage, type Page } from '../../shared/pagination.ts';
@@ -173,6 +173,8 @@ export class PrizesService {
     const entitlement = await this.#entitlements().findOne({ _id: entitlementId });
     if (entitlement === null) throw new NotFoundError('Unknown entitlement.');
     if (!canEntitlementTransition(entitlement.state, to)) throw new ConflictError('INVALID_ENTITLEMENT_TRANSITION', `Cannot move an entitlement from ${entitlement.state} to ${to}.`);
+    // Dual control (PAYOUT-006): whoever approved the payout cannot also settle it.
+    if (fields.paidBy !== undefined && fields.paidBy === entitlement.approvedBy) throw new ForbiddenError('The approver cannot also mark the entitlement paid.');
     return runUnitOfWork(this.#database, context, async (uow) => {
       const now = utcNow();
       const set: Record<string, unknown> = { state: to, reason: fields.reason, updatedAt: now };

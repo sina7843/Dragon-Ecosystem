@@ -39,12 +39,17 @@ services:
       HOST: 0.0.0.0
       PORT: "3000"
       MONGODB_URI: mongodb://mongo:27017/dragon?replicaSet=rs0
-      # Required secret. Provide a real value via the deployment secret store; the
-      # placeholder here lets the local stack start and MUST NOT be used in production.
-      AUTH_SECRET: ${AUTH_SECRET:-local-compose-development-secret-change-me}
+      # Required in production and deliberately without a fallback: the API refuses to start
+      # and lists whatever is missing. The development override supplies local values.
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      PAYMENTS_CALLBACK_SECRET: ${PAYMENTS_CALLBACK_SECRET:-}
+      ANALYTICS_PSEUDONYM_SALT: ${ANALYTICS_PSEUDONYM_SALT:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       # Trust X-Forwarded-For only from nginx's fixed address below. A direct
       # caller therefore cannot spoof the client IP used for per-IP rate limits.
-      TRUSTED_PROXIES: 172.28.0.10
+      # Behind a TLS terminator, set TLS_PROXY_ADDRESS to the address nginx sees it connect
+      # from; otherwise every visitor shares that one IP and one rate-limit bucket.
+      TRUSTED_PROXIES: 172.28.0.10${TLS_PROXY_ADDRESS:+,${TLS_PROXY_ADDRESS}}
       # Kavenegar SMS credentials come from the deployment environment / .env. This service
       # runs NODE_ENV=production, so a configured key selects the real provider; SMS_PROVIDER
       # can force either provider. Secrets are never committed - only referenced here.
@@ -74,8 +79,9 @@ services:
         condition: service_healthy
     # nginx is the only public entry point and reaches the API over the internal
     # network from a fixed address the API trusts as its reverse proxy.
+    # Loopback by default, so a local stack is not reachable from the network.
     ports:
-      - "8080:8080"
+      - "${WEB_BIND_ADDRESS:-127.0.0.1}:8080:8080"
     networks:
       dragon:
         ipv4_address: 172.28.0.10

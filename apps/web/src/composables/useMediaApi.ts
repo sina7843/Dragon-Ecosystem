@@ -34,8 +34,8 @@ function looksAccepted(file: File): boolean {
   return type === '' || type.startsWith('image/');
 }
 
-/** Default MEDIA_MAX_BYTES (apps/api config). The server enforces the authoritative cap. */
-export const MAX_UPLOAD_BYTES = 20_000_000;
+/** Highest MEDIA_MAX_BYTES the API accepts. The server enforces the authoritative cap. */
+export const MAX_UPLOAD_BYTES = 16_000_000;
 
 export interface UploadedMedia {
   id: string;

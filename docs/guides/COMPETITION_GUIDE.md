@@ -9,7 +9,7 @@ This describes current behavior. Anything gated or absent is named as such.
 
 | Layer | File | Responsibility |
 |---|---|---|
-| Engine | [apps/api/src/modules/competitions/engine.ts](apps/api/src/modules/competitions/engine.ts) | Pure structure generation and progression. **No I/O, no clock, no RNG.** |
+| Engine | [apps/api/src/modules/competitions/engine.ts](../../apps/api/src/modules/competitions/engine.ts) | Pure structure generation and progression. **No I/O, no clock, no RNG.** |
 | Format modules | `double-elimination.ts`, `swiss.ts`, `manual.ts` | Format-specific structure |
 | Standings | `standings.ts` | Deterministic projection over accepted results |
 | Service | `service.ts` | Persistence, authorization, versioning, concurrency |
@@ -95,7 +95,7 @@ sharing the rank, rather than being resolved by an invented rule.
 ## Operator actions
 
 All under `/api/v1/admin/tournaments/:id/…`
-([routes.ts](apps/api/src/modules/competitions/routes.ts)):
+([routes.ts](../../apps/api/src/modules/competitions/routes.ts)):
 
 | Action | Route |
 |---|---|

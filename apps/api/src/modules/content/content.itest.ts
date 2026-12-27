@@ -24,7 +24,7 @@ before(async () => {
   fixture = await createTestDatabase();
   await runMigrations(fixture.database.db, allMigrations);
   await seedSystemConfiguration(fixture.database.db);
-  const config = loadConfig({ NODE_ENV: 'test' });
+  const config = loadConfig({ NODE_ENV: 'test', ENABLE_DEV_ROUTES: 'true' });
   const identity = buildIdentity(fixture.database, config);
   app = buildServer(config, {
     database: fixture.database,
@@ -158,6 +158,14 @@ describe('authoring authorization', () => {
     });
     assert.equal(publish.statusCode, 200);
   });
+});
+
+test('a query operator is refused in place of a game id or a slug', async () => {
+  const author = await loginAs('content_author');
+  for (const override of [{ gameId: { $ne: null } }, { slugs: { fa: { $gt: '' }, en: 'x' } }]) {
+    const response = await app.inject({ method: 'POST', url: '/api/v1/admin/content', ...auth(author.cookie), payload: { ...completeDraft, ...override } });
+    assert.equal(response.statusCode, 400, JSON.stringify(override));
+  }
 });
 
 describe('publication rules', () => {

@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
+import { loadConfig } from '../../config.ts';
+import { buildAdmin, buildGames, buildIdentity, buildServer, buildTournaments } from '../../server.ts';
+import { SESSION_COOKIE } from '../identity/index.ts';
 import { runMigrations } from '../../shared/db/migrations.ts';
 import { allMigrations } from '../../migrations.ts';
 import { createTestDatabase, type TestDatabase } from '../../shared/db/test-support.ts';
 import { createRequestContext } from '../../shared/context.ts';
 import { newId } from '../../shared/ids.ts';
-import { ConflictError, ValidationError } from '../../shared/errors.ts';
-import { MediaService, mediaPublicUrl, type MediaReferences } from './service.ts';
+import { ConflictError, RateLimitError, ValidationError } from '../../shared/errors.ts';
+import { MediaService, mediaPublicUrl, SELF_SERVICE_QUOTA_BYTES, SELF_SERVICE_UPLOADS_PER_HOUR, type MediaReferences } from './service.ts';
 import { MongoBlobStorage } from './storage.ts';
 import { MEDIA_COLLECTIONS } from './collections.ts';
 
@@ -37,7 +40,7 @@ after(async () => {
   await fixture.dispose();
 });
 beforeEach(async () => {
-  for (const name of [...Object.values(MEDIA_COLLECTIONS), 'audit_events']) {
+  for (const name of [...Object.values(MEDIA_COLLECTIONS), 'audit_events', 'rate_limits']) {
     await fixture.database.db.collection(name).deleteMany({});
   }
   referenced.clear();
@@ -63,6 +66,66 @@ describe('content-based validation (MEDIA-001/002)', () => {
 
   test('an empty upload is rejected', async () => {
     await assert.rejects(() => media.upload(ctx(), newId(), { data: '' }), ValidationError);
+  });
+});
+
+test('embedded metadata is not stored, served, or part of the content address', async () => {
+  const comment = Buffer.concat([Buffer.from([0xff, 0xfe, 0x00, 0x08]), Buffer.from('SECRET')]);
+  const start = Buffer.from([0xff, 0xd8]);
+  const end = Buffer.from([0xff, 0xd9]);
+  const tagged = await media.upload(ctx(), newId(), { data: b64(Buffer.concat([start, comment, end])) });
+  await media.publish(ctx(), tagged._id, tagged.version);
+  assert.deepEqual((await media.getPublishedBytes(tagged._id))?.bytes, Buffer.concat([start, end]));
+});
+
+describe('self-service limits', () => {
+  test('an account is stopped after its hourly uploads, without affecting anyone else', async () => {
+    const player = newId();
+    for (let index = 0; index < SELF_SERVICE_UPLOADS_PER_HOUR; index += 1) await media.assertUploadAllowed(player);
+    await assert.rejects(() => media.assertUploadAllowed(player), RateLimitError);
+    await media.assertUploadAllowed(newId());
+  });
+
+  test('an account is stopped once its stored images reach the quota', async () => {
+    const player = newId();
+    const asset = await media.upload(ctx(), player, { data: b64(PNG) });
+    await media.assertUploadAllowed(player);
+    await fixture.database.db
+      .collection<{ _id: string }>(MEDIA_COLLECTIONS.media)
+      .updateOne({ _id: asset._id }, { $set: { byteSize: SELF_SERVICE_QUOTA_BYTES } });
+    await assert.rejects(() => media.assertUploadAllowed(player), (e: unknown) => e instanceof ConflictError && e.code === 'MEDIA_QUOTA_EXCEEDED');
+  });
+
+  test('POST /media applies the limits to players and exempts staff', async () => {
+    const config = loadConfig({ NODE_ENV: 'test', ENABLE_DEV_ROUTES: 'true' });
+    const games = buildGames(fixture.database);
+    const app = buildServer(config, {
+      database: fixture.database,
+      identity: buildIdentity(fixture.database, config),
+      admin: buildAdmin(fixture.database),
+      // The server wires the media routes inside its tournaments branch.
+      games,
+      tournaments: buildTournaments(fixture.database, games),
+      media: { service: media }
+    });
+    await app.ready();
+    try {
+      const upload = async (mobile: string, role?: string): Promise<number> => {
+        await app.inject({ method: 'POST', url: '/api/v1/auth/otp/request', payload: { mobile } });
+        const code = (await app.inject({ method: 'GET', url: `/api/v1/dev/sms-inbox?mobile=${mobile}` })).json<Array<{ code: string }>>()[0]?.code;
+        const verify = await app.inject({ method: 'POST', url: '/api/v1/auth/otp/verify', payload: { mobile, code } });
+        const cookies = { [SESSION_COOKIE]: verify.cookies.find((c) => c.name === SESSION_COOKIE)?.value as string };
+        if (role !== undefined) await app.inject({ method: 'POST', url: '/api/v1/dev/grant-role', payload: { mobile, role } });
+        const session = await app.inject({ method: 'GET', url: '/api/v1/auth/session', cookies });
+        const accountId = session.json<{ account: { id: string } }>().account.id;
+        for (let index = 0; index < SELF_SERVICE_UPLOADS_PER_HOUR; index += 1) await media.assertUploadAllowed(accountId);
+        return (await app.inject({ method: 'POST', url: '/api/v1/media', cookies, payload: { data: b64(PNG) } })).statusCode;
+      };
+      assert.equal(await upload('09127000001'), 429);
+      assert.equal(await upload('09127000002', 'content_author'), 201);
+    } finally {
+      await app.close();
+    }
   });
 });
 

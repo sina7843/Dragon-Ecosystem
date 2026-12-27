@@ -29,6 +29,7 @@ import { SeoService, registerSeoRoutes, type SitemapEntry, type SitemapSource, t
 import { seedSystemConfiguration } from './shared/db/seed.ts';
 import { ANONYMOUS_ACTOR, createRequestContext, type RequestContext } from './shared/context.ts';
 import { utcNow } from './shared/events.ts';
+import { isEntityId } from './shared/ids.ts';
 import { ForbiddenError, NotFoundError, toErrorBody } from './shared/errors.ts';
 import { commonErrorResponses, sharedSchemas } from './http/schemas.ts';
 
@@ -109,9 +110,12 @@ declare module 'fastify' {
 
 export function buildServer(config: AppConfig, deps: ServerDependencies): FastifyInstance {
   const app = Fastify({
-    // Correlation ID for every request (Requirements section 28.1).
-    genReqId: () => randomUUID(),
-    requestIdHeader: 'x-correlation-id',
+    // Correlation ID for every request (Requirements section 28.1). It is stored in audit
+    // rows, so an inbound value is kept only when it is a UUID; anything else is replaced.
+    genReqId: (request) => {
+      const inbound = request.headers['x-correlation-id'];
+      return isEntityId(inbound) ? inbound : randomUUID();
+    },
     // Trust X-Forwarded-For only from the configured reverse proxy, so per-IP
     // rate limits key on the real client behind nginx and cannot be spoofed by a
     // direct caller (SEC-009).
@@ -453,7 +457,9 @@ export function buildIdentity(database: Database, config: AppConfig): { service:
     config.sms.provider === 'kavenegar' && config.sms.kavenegar !== null
       ? new KavenegarSmsAdapter(database.db, { apiKey: config.sms.kavenegar.apiKey, otpTemplate: config.sms.kavenegar.otpTemplate })
       : new MockSmsAdapter(database.db, config.env);
-  return { service: new IdentityService(database, config.auth, sms, config.env), db: database.db };
+  const authorization = new AuthorizationService(database.db);
+  const isSuperAdmin = async (accountId: string) => (await authorization.effectivePermissions(accountId)).isSuperAdmin();
+  return { service: new IdentityService(database, config.auth, sms, config.env, isSuperAdmin), db: database.db };
 }
 
 /** Wires the administration module to a live database. */
@@ -704,8 +710,8 @@ if (entryPoint !== undefined && import.meta.url === pathToFileURL(entryPoint).hr
     seo: buildSeo(database, config)
   });
 
-  // Defense in depth: a non-production server exposes read-only development routes
-  // (mock SMS inbox, client-ip probe) and may use placeholder secrets. NODE_ENV
+  // Defense in depth: a non-production server exposes a read-only development route
+  // (client-ip probe) and may use placeholder secrets. NODE_ENV
   // defaults to development when unset, so this warning makes an accidental
   // non-production deployment loud. Set NODE_ENV=production for any real deployment.
   if (config.env !== 'production') {
@@ -716,7 +722,7 @@ if (entryPoint !== undefined && import.meta.url === pathToFileURL(entryPoint).hr
   if (config.devRoutesEnabled) {
     app.log.warn(
       { env: config.env },
-      'SECURITY: ENABLE_DEV_ROUTES=true — the unauthenticated /api/v1/dev/grant-role is registered. Never enable this outside local development or automated tests.'
+      'SECURITY: ENABLE_DEV_ROUTES=true — the unauthenticated /api/v1/dev/grant-role and /api/v1/dev/sms-inbox are registered. Never enable this outside local development or automated tests.'
     );
   }
 

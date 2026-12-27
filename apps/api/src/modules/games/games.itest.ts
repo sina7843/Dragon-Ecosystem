@@ -21,7 +21,7 @@ before(async () => {
   fixture = await createTestDatabase();
   await runMigrations(fixture.database.db, allMigrations);
   await seedSystemConfiguration(fixture.database.db);
-  const config = loadConfig({ NODE_ENV: 'test' });
+  const config = loadConfig({ NODE_ENV: 'test', ENABLE_DEV_ROUTES: 'true' });
   const identity = buildIdentity(fixture.database, config);
   app = buildServer(config, {
     database: fixture.database,
@@ -101,6 +101,14 @@ describe('games authorization', () => {
     const publisher = await loginAs('content_publisher');
     assert.equal((await app.inject({ method: 'GET', url: '/api/v1/admin/games', ...auth(publisher.cookie) })).statusCode, 200);
   });
+});
+
+test('a query operator is refused in place of a slug or a name', async () => {
+  const publisher = await loginAs('content_publisher');
+  for (const payload of [{ ...validGame, slug: { $ne: null } }, { translations: { fa: { name: { $gt: '' } }, en: { name: 'x' } } }]) {
+    const response = await app.inject({ method: 'POST', url: '/api/v1/admin/games', ...auth(publisher.cookie), payload });
+    assert.equal(response.statusCode, 400, JSON.stringify(payload));
+  }
 });
 
 describe('games publication', () => {

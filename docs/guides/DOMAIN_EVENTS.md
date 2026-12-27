@@ -8,7 +8,7 @@ rather than describing an intention.
 
 ## Envelope
 
-One envelope for every event, defined in [apps/api/src/shared/events.ts](apps/api/src/shared/events.ts)
+One envelope for every event, defined in [apps/api/src/shared/events.ts](../../apps/api/src/shared/events.ts)
 (`DomainEvent`), required by Requirements section 5.9:
 
 | Field | Type | Notes |
@@ -18,7 +18,7 @@ One envelope for every event, defined in [apps/api/src/shared/events.ts](apps/ap
 | `eventVersion` | integer ≥ 1 | Validated at construction; a non-integer or `< 1` throws |
 | `aggregateId` | string | The record the event is about |
 | `occurredAt` | string | UTC ISO-8601 (DEC-005) |
-| `producer` | string | Defaults to `dragon-api` (`DEFAULT_PRODUCER`, [unit-of-work.ts](apps/api/src/shared/db/unit-of-work.ts)); no caller currently overrides it |
+| `producer` | string | Defaults to `dragon-api` (`DEFAULT_PRODUCER`, [unit-of-work.ts](../../apps/api/src/shared/db/unit-of-work.ts)); no caller currently overrides it |
 | `correlationId` | string | Carried from the request; empty is rejected |
 | `causationId` | string \| null | The event that caused this one; `null` when the cause was a request |
 | `payload` | object | Per-event, listed below |
@@ -34,8 +34,8 @@ the version-negotiation path is declared but unexercised.
 
 Events are never published directly. `uow.publish(...)` inside `runUnitOfWork` queues them,
 and they are inserted into `domain_event_outbox` **in the same MongoDB transaction as the
-state change that produced them** ([outbox.ts](apps/api/src/shared/db/outbox.ts),
-[unit-of-work.ts](apps/api/src/shared/db/unit-of-work.ts)). Consequences, and the reason
+state change that produced them** ([outbox.ts](../../apps/api/src/shared/db/outbox.ts),
+[unit-of-work.ts](../../apps/api/src/shared/db/unit-of-work.ts)). Consequences, and the reason
 Requirements section 32.1 makes the outbox mandatory:
 
 - a committed state change can never lose its event;
@@ -51,9 +51,9 @@ Outbox records carry `state: 'pending' | 'dispatched' | 'failed'`, `attempts`, a
 outbox, and no external subscriber exists — there is no message broker, no webhook fan-out,
 and no analytics consumer (see ANALYTICS-002, blocked on OD-026).
 
-`NotificationsService.drain` ([service.ts](apps/api/src/modules/notifications/service.ts))
+`NotificationsService.drain` ([service.ts](../../apps/api/src/modules/notifications/service.ts))
 polls `state: 'pending'` oldest-first, maps the event through
-`templateForEvent(eventName)` ([templates.ts](apps/api/src/modules/notifications/templates.ts)),
+`templateForEvent(eventName)` ([templates.ts](../../apps/api/src/modules/notifications/templates.ts)),
 and marks the record `dispatched` in the same unit of work as the notification it created.
 A unique `(accountId, sourceEventId, templateKey)` index makes a replayed or concurrent drain
 idempotent.
@@ -90,9 +90,9 @@ Producer paths are relative to `apps/api/src/`. Every event below is emitted thr
 ### Tournament registration
 
 Emitted as `tournament.registration.<state>`, where `<state>` is the registration's new
-state ([registrations/service.ts](apps/api/src/modules/registrations/service.ts), `#publish`).
+state ([registrations/service.ts](../../apps/api/src/modules/registrations/service.ts), `#publish`).
 The state union is `REGISTRATION_STATES` in
-[registrations/state.ts](apps/api/src/modules/registrations/state.ts):
+[registrations/state.ts](../../apps/api/src/modules/registrations/state.ts):
 
 `pending_payment`, `pending`, `approved`, `waitlisted`, `rejected`, `cancelled`
 
@@ -140,7 +140,7 @@ name**. A new state that needs a notification also needs a `templates.ts` entry.
 `hold.<terminalReason>`, `checkout.<terminal>` and `prize.entitlement_<action>` are name
 families built from the target state or action, exactly like the registration family. The
 entitlement action set is `ENTITLEMENT_STATES` in
-[prizes/state.ts](apps/api/src/modules/prizes/state.ts) plus `recipient_verified`.
+[prizes/state.ts](../../apps/api/src/modules/prizes/state.ts) plus `recipient_verified`.
 
 ### Moderation
 
@@ -151,7 +151,7 @@ entitlement action set is `ENTITLEMENT_STATES` in
 ### Not product events
 
 `account.created`, `a.b`, `test.ok` and `test.boom` appear in the source but only inside
-test fixtures ([shared/db/foundation.itest.ts](apps/api/src/shared/db/foundation.itest.ts)
+test fixtures ([shared/db/foundation.itest.ts](../../apps/api/src/shared/db/foundation.itest.ts)
 and the notifications unit tests). They are not emitted by any product path and must not be
 subscribed to.
 
@@ -178,6 +178,6 @@ same commit.
 - **One consumer.** Nothing outside the notifications module reads the outbox; there is no
   broker, no external subscriber, and no replay tool.
 - **The dispatcher is a polled drain, not a daemon.** It runs when invoked; see
-  [RUNBOOKS.md](RUNBOOKS.md) for how it is triggered.
+  [RUNBOOKS.md](../../RUNBOOKS.md) for how it is triggered.
 - **No dead-letter surface beyond the record.** A failed event keeps `state: 'failed'`,
   `attempts` and `lastError` on the outbox row; there is no operator UI listing them.

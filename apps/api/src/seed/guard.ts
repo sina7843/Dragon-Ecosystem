@@ -1,5 +1,5 @@
 /**
- * Fail-closed safety gate for the development demo seeder (see DEMO_DATA.md).
+ * Fail-closed safety gate for the development demo seeder (see docs/guides/DEMO_DATA.md).
  *
  * The seeder writes fictional data through real services. It must be impossible to
  * point it at anything but a clearly-marked local development database, so every guard

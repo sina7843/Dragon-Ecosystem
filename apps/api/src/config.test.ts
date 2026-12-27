@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { loadConfig } from './config.ts';
 
@@ -43,6 +44,21 @@ const PRODUCTION_BASE: Readonly<Record<string, string>> = {
   ANALYTICS_PSEUDONYM_SALT: PRODUCTION_SECRET,
   PUBLIC_ORIGIN: 'https://dragon.example'
 };
+
+test('production refuses every secret value committed in this repository', () => {
+  const committed = ['.env.example', 'docker-compose.override.yml', 'apps/web/playwright.config.ts'].flatMap((file) => {
+    const text = readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8');
+    return [...text.matchAll(/\b(AUTH_SECRET|PAYMENTS_CALLBACK_SECRET|ANALYTICS_PSEUDONYM_SALT)[ ]*[:=][ ]*['"]?([^'"\s,]+)/g)];
+  });
+  assert.ok(committed.length >= 5, 'the committed placeholders were not found');
+  for (const [, name, value] of committed) {
+    assert.throws(
+      () => loadConfig({ ...PRODUCTION_BASE, [name as string]: value }),
+      new RegExp(`${name as string} is a committed placeholder`),
+      `${name as string} accepted a committed value`
+    );
+  }
+});
 
 test('production accepts an explicit connection string and secret', () => {
   const config = loadConfig({ ...PRODUCTION_BASE });
@@ -123,6 +139,9 @@ test('PUBLIC_ORIGIN is production-required (the CSRF origin guard depends on it)
 test('media size cap defaults to 5 MB and honours a valid override; public origin trims trailing slashes', () => {
   assert.equal(loadConfig({}).mediaMaxBytes, 5_000_000);
   assert.equal(loadConfig({ MEDIA_MAX_BYTES: '1048576' }).mediaMaxBytes, 1_048_576);
+  // An asset is one MongoDB document, so a larger cap would fail at write time instead.
+  assert.equal(loadConfig({ MEDIA_MAX_BYTES: '16000000' }).mediaMaxBytes, 16_000_000);
+  assert.throws(() => loadConfig({ MEDIA_MAX_BYTES: '16000001' }), /MEDIA_MAX_BYTES must not exceed 16000000/);
   assert.equal(loadConfig({}).publicOrigin, '');
   assert.equal(loadConfig({ PUBLIC_ORIGIN: 'https://dragon.example//' }).publicOrigin, 'https://dragon.example');
 });

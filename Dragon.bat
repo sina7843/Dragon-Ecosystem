@@ -2,7 +2,10 @@
 setlocal
 title Dragon Ecosystem
 
-cd /d D:\CLaude\Dragon-Ecosystem-Windows-Starter
+cd /d "%~dp0"
+
+rem Local demo only: sign-in reads its one-time code from the dev SMS inbox.
+set ENABLE_DEV_ROUTES=true
 
 if /i "%~1"=="stop" goto stop
 

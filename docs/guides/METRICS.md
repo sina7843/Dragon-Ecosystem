@@ -26,7 +26,7 @@ away here.
 ## Operational metrics
 
 `GET /api/v1/admin/ops/metrics` → `OperationsService.metrics()`
-([apps/api/src/modules/operations/service.ts](apps/api/src/modules/operations/service.ts)).
+([apps/api/src/modules/operations/service.ts](../../apps/api/src/modules/operations/service.ts)).
 Requires the operations permission (`opsGate`). Returns a flat object of four integers.
 
 | Metric | Definition | Exact query | Healthy value |

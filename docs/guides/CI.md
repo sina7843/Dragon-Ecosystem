@@ -1,6 +1,6 @@
 # Continuous integration
 
-The pipeline lives in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). Every step runs
+The pipeline lives in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). Every step runs
 a script the repository already owns, so a green pipeline means the same commands a
 developer runs locally passed. There is no CI-only variant of any check, no relaxed
 configuration, and no step that can pass while the command inside it fails.
@@ -22,7 +22,7 @@ The pipeline **has run remotely** (DRAGON-29B.1). Its first run passed `validate
 
 | Component | Version | Where it is pinned |
 |---|---|---|
-| Node (toolchain: CI and development) | `22.23.1` | [`.nvmrc`](.nvmrc), read by `setup-node` via `node-version-file` |
+| Node (toolchain: CI and development) | `22.23.1` | [`.nvmrc`](../../.nvmrc), read by `setup-node` via `node-version-file` |
 | Node (production container runtime) | `22.12.0` | `apps/api/Dockerfile`, `apps/web/Dockerfile` |
 | npm | bundled with the pinned Node | — |
 | MongoDB | `mongo:8.0` | `docker-compose.yml`, `docker-compose.test.yml` |

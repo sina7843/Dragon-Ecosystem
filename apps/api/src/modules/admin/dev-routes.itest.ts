@@ -10,8 +10,8 @@ import { createTestDatabase, type TestDatabase } from '../../shared/db/test-supp
 import { SESSION_COOKIE } from '../identity/index.ts';
 
 /**
- * Fail-closed gating of the development-only /dev/grant-role route (security
- * hardening). The route must exist ONLY when ENABLE_DEV_ROUTES=true and the
+ * Fail-closed gating of the development-only /dev/grant-role and /dev/sms-inbox routes
+ * (security hardening). They must exist ONLY when ENABLE_DEV_ROUTES=true and the
  * environment is not production. Requires the disposable test database.
  */
 
@@ -38,7 +38,7 @@ function buildWith(env: Record<string, string>): FastifyInstance {
 }
 
 let counter = 5_000_000;
-/** Creates a real account on the given app and returns its mobile. */
+/** Creates a real account on the given app, which must serve the SMS inbox, and returns its mobile. */
 async function createAccount(app: FastifyInstance): Promise<string> {
   counter += 1;
   const mobile = `0912${String(counter)}`;
@@ -50,6 +50,21 @@ async function createAccount(app: FastifyInstance): Promise<string> {
   return mobile;
 }
 
+/** The same through a separate dev app, for an app under test that has no inbox. */
+async function createAccountElsewhere(): Promise<string> {
+  const devApp = buildWith({ NODE_ENV: 'test', ENABLE_DEV_ROUTES: 'true' });
+  await devApp.ready();
+  try {
+    return await createAccount(devApp);
+  } finally {
+    await devApp.close();
+  }
+}
+
+async function inboxStatus(app: FastifyInstance, mobile: string): Promise<number> {
+  return (await app.inject({ method: 'GET', url: `/api/v1/dev/sms-inbox?mobile=${mobile}` })).statusCode;
+}
+
 async function grantAttempt(app: FastifyInstance, mobile: string) {
   return app.inject({
     method: 'POST',
@@ -58,15 +73,16 @@ async function grantAttempt(app: FastifyInstance, mobile: string) {
   });
 }
 
-describe('/dev/grant-role registration is fail-closed', () => {
+describe('/dev route registration is fail-closed', () => {
   test('missing flag in test → route is 404 (not registered)', async () => {
     const app = buildWith({ NODE_ENV: 'test' });
     await app.ready();
     try {
-      const mobile = await createAccount(app);
+      const mobile = await createAccountElsewhere();
       const response = await grantAttempt(app, mobile);
       // Even with a valid account, the route does not exist without the flag.
       assert.equal(response.statusCode, 404);
+      assert.equal(await inboxStatus(app, mobile), 404);
     } finally {
       await app.close();
     }
@@ -76,8 +92,9 @@ describe('/dev/grant-role registration is fail-closed', () => {
     const app = buildWith({ NODE_ENV: 'test', ENABLE_DEV_ROUTES: 'false' });
     await app.ready();
     try {
-      const mobile = await createAccount(app);
+      const mobile = await createAccountElsewhere();
       assert.equal((await grantAttempt(app, mobile)).statusCode, 404);
+      assert.equal(await inboxStatus(app, mobile), 404);
     } finally {
       await app.close();
     }
@@ -91,6 +108,16 @@ describe('/dev/grant-role registration is fail-closed', () => {
       const response = await grantAttempt(app, mobile);
       assert.equal(response.statusCode, 200, response.body);
       assert.equal(response.json<{ granted: boolean }>().granted, true);
+    } finally {
+      await app.close();
+    }
+  });
+
+  test('missing flag in development → the SMS inbox is 404, so sign-in codes are not exposed', async () => {
+    const app = buildWith({ NODE_ENV: 'development' });
+    await app.ready();
+    try {
+      assert.equal(await inboxStatus(app, await createAccountElsewhere()), 404);
     } finally {
       await app.close();
     }
@@ -122,12 +149,10 @@ describe('/dev/grant-role registration is fail-closed', () => {
       // The production build never registers the route, even with a valid account
       // and the flag explicitly set. Create the account under a dev app so the row
       // exists; the production app must still refuse to expose the route.
-      const devApp = buildWith({ NODE_ENV: 'test', ENABLE_DEV_ROUTES: 'true' });
-      await devApp.ready();
-      const mobile = await createAccount(devApp);
-      await devApp.close();
+      const mobile = await createAccountElsewhere();
 
       assert.equal((await grantAttempt(app, mobile)).statusCode, 404);
+      assert.equal(await inboxStatus(app, mobile), 404);
     } finally {
       await app.close();
     }

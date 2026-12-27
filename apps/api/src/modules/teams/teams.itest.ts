@@ -26,7 +26,7 @@ before(async () => {
   fixture = await createTestDatabase();
   await runMigrations(fixture.database.db, allMigrations);
   await seedSystemConfiguration(fixture.database.db);
-  const config = loadConfig({ NODE_ENV: 'test' });
+  const config = loadConfig({ NODE_ENV: 'test', ENABLE_DEV_ROUTES: 'true' });
   const identity = buildIdentity(fixture.database, config);
   const games = buildGames(fixture.database);
   app = buildServer(config, {
@@ -198,6 +198,17 @@ describe('authorization (IDOR and privilege escalation)', () => {
     assert.equal(disband.statusCode, 403);
     const transfer = await app.inject({ method: 'POST', url: `/api/v1/teams/${team.id}/transfer`, ...auth(member.cookie), payload: { accountId: owner.accountId } });
     assert.equal(transfer.statusCode, 403);
+  });
+});
+
+describe('update input', () => {
+  test('a query operator or an unknown visibility is refused before it reaches the database', async () => {
+    const owner = await registerUser();
+    const team = await createTeam(owner.cookie, await publishedGame());
+    for (const payload of [{ gameId: { $ne: null } }, { name: { $gt: '' } }, { visibility: 'everyone' }]) {
+      const response = await app.inject({ method: 'PUT', url: `/api/v1/teams/${team.id}`, ...auth(owner.cookie), payload });
+      assert.equal(response.statusCode, 400, JSON.stringify(payload));
+    }
   });
 });
 

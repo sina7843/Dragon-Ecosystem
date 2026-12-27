@@ -1,6 +1,6 @@
 import type { Db } from 'mongodb';
 import type { Database } from '../../shared/db/client.ts';
-import { runUnitOfWork } from '../../shared/db/unit-of-work.ts';
+import { runUnitOfWork, type UnitOfWork } from '../../shared/db/unit-of-work.ts';
 import { COLLECTIONS } from '../../shared/db/collections.ts';
 import type { RequestContext } from '../../shared/context.ts';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../shared/errors.ts';
@@ -10,6 +10,7 @@ import {
   isHighRiskConfigKey,
   isKnownRole,
   normalizeConfigKey,
+  PERMISSIONS,
   permissionsForRoles,
   SUPER_ADMIN_ROLE,
   WILDCARD
@@ -59,6 +60,9 @@ export interface ConfigProposalInput {
   readonly reason: string;
 }
 
+/** A role carrying any of these can be granted only by a super administrator. */
+const SUPER_ADMIN_GRANTED = [WILDCARD, PERMISSIONS.financeManage, PERMISSIONS.financeApprove] as const;
+
 const DUPLICATE_KEY = 11000;
 const WRITE_CONFLICT = 112;
 
@@ -94,9 +98,14 @@ export class AdminService {
     if (!isKnownRole(input.role)) throw new ValidationError('Unknown role.');
     if (input.reason.trim() === '') throw new ValidationError('A reason is required.');
 
+    // Nobody widens their own access, whatever they already hold.
+    if (input.accountId === actor.context.actor.accountId) {
+      throw new ForbiddenError('You cannot assign a role to your own account.');
+    }
     // Privilege-escalation guard: only a super administrator may grant a role that
-    // carries the wildcard (i.e. super administrator itself).
-    if (permissionsForRoles([input.role]).has(WILDCARD) && !actor.isSuperAdmin) {
+    // carries the wildcard (super administrator itself) or a finance power (ROLE-025).
+    const granted = permissionsForRoles([input.role]);
+    if (!actor.isSuperAdmin && SUPER_ADMIN_GRANTED.some((permission) => granted.has(permission))) {
       throw new ForbiddenError('Only a super administrator can grant that role.');
     }
 
@@ -287,7 +296,7 @@ export class AdminService {
     try {
       await runUnitOfWork(this.#database, actor.context, async (uow) => {
         // A low-risk proposal activates now, so the previous active version is superseded first.
-        if (!highRisk) await this.#supersedeActive(uow.db, key, record._id);
+        if (!highRisk) await this.#supersedeActive(uow, key, record._id);
         await configurationVersions(uow.db).insertOne(record, { session: uow.session });
         uow.audit({
           action: highRisk ? 'config.proposed' : 'config.activated',
@@ -322,7 +331,7 @@ export class AdminService {
     const now = utcNow();
     try {
       await runUnitOfWork(this.#database, actor.context, async (uow) => {
-        await this.#supersedeActive(uow.db, version.key, versionId);
+        await this.#supersedeActive(uow, version.key, versionId);
         const result = await configurationVersions(uow.db).updateOne(
           { _id: versionId, state: 'pending_approval' },
           {
@@ -356,10 +365,11 @@ export class AdminService {
     return { ...version, state: 'active', approvedBy: actor.context.actor.accountId ?? 'system', approvedAt: now, activatedAt: now };
   }
 
-  async #supersedeActive(db: Db, key: string, exceptId: EntityId): Promise<void> {
-    await configurationVersions(db).updateMany(
+  async #supersedeActive(uow: UnitOfWork, key: string, exceptId: EntityId): Promise<void> {
+    await configurationVersions(uow.db).updateMany(
       { key, state: 'active', _id: { $ne: exceptId } },
-      { $set: { state: 'superseded' } }
+      { $set: { state: 'superseded' } },
+      { session: uow.session }
     );
   }
 

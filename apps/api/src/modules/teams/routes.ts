@@ -31,6 +31,16 @@ function actorId(request: FastifyRequest): string {
   return requireIdentity(request).account._id;
 }
 
+/** Shared by create and update, so an object can never reach a query or a stored field. */
+const teamFields = {
+  name: { type: 'string' },
+  gameId: { type: 'string' },
+  description: { type: 'string' },
+  avatarUrl: { type: ['string', 'null'], maxLength: 512 },
+  slug: { type: 'string' },
+  visibility: { type: 'string', enum: ['private', 'public'] }
+} as const;
+
 export function registerTeamsRoutes(app: FastifyInstance, deps: TeamsDeps): void {
   const guards = createSessionGuards(deps.identity);
   const authed = () => ({ preHandler: [guards.requireSession] });
@@ -106,14 +116,7 @@ export function registerTeamsRoutes(app: FastifyInstance, deps: TeamsDeps): void
           type: 'object',
           required: ['name', 'gameId'],
           additionalProperties: false,
-          properties: {
-            name: { type: 'string' },
-            gameId: { type: 'string' },
-            description: { type: 'string' },
-            avatarUrl: { type: ['string', 'null'], maxLength: 512 },
-            slug: { type: 'string' },
-            visibility: { type: 'string', enum: ['private', 'public'] }
-          }
+          properties: teamFields
         },
         response: { 201: { type: 'object', additionalProperties: true }, ...errorResponses }
       }
@@ -144,7 +147,7 @@ export function registerTeamsRoutes(app: FastifyInstance, deps: TeamsDeps): void
         tags: ['teams'],
         summary: 'Update a team (owner only).',
         params: idParam,
-        body: { type: 'object', additionalProperties: true, properties: {} },
+        body: { type: 'object', additionalProperties: false, properties: { ...teamFields, expectedVersion: { type: 'integer', minimum: 1 } } },
         response: okObject
       }
     },

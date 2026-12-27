@@ -4,7 +4,7 @@ name: ci
 #
 # Every step runs a script the repository already owns, so a green pipeline means the same
 # commands a developer runs locally passed — there is no CI-only variant of any check.
-# Documented in CI.md, including the branch-protection settings a repository
+# Documented in docs/guides/CI.md, including the branch-protection settings a repository
 # administrator still has to switch on.
 
 on:
@@ -328,7 +328,7 @@ jobs:
 
       # The threshold is high: SEC-017 requires critical and high vulnerabilities to
       # block a release unless formally risk-accepted, and no risk-acceptance owner or
-      # waiver mechanism exists in the repository yet (recorded in CI.md). Moderate and
+      # waiver mechanism exists in the repository yet (recorded in docs/guides/CI.md). Moderate and
       # low findings are reported in the same log without failing the job, so they are
       # visible rather than hidden.
       - name: Runtime dependency audit (fails on high or critical)
@@ -342,7 +342,7 @@ jobs:
 
       # The same narrow, deterministic scan the validation job runs, repeated here so the
       # security check is self-contained for branch protection. It is a committed-key
-      # guard, not a secret scanner, and CI.md says so.
+      # guard, not a secret scanner, and docs/guides/CI.md says so.
       - name: Committed-secret guard
         run: npm run ci:validate
 
@@ -359,7 +359,7 @@ jobs:
     # an image and cycles a
     # container for a guarantee that changes far less often than the code does, so it runs
     # on the protected branch and on demand rather than on every pull request. It is a
-    # required check for main; CI.md records that split.
+    # required check for main; docs/guides/CI.md records that split.
     if: ${{ github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@v4

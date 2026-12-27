@@ -10,7 +10,7 @@ to author.
 ## Who may do what
 
 Two distinct permissions, deliberately separated so writing and publishing are not the same
-authority ([apps/api/src/shared/authz/permissions.ts](apps/api/src/shared/authz/permissions.ts)):
+authority ([apps/api/src/shared/authz/permissions.ts](../../apps/api/src/shared/authz/permissions.ts)):
 
 | Permission | Allows |
 |---|---|
@@ -27,7 +27,7 @@ Hiding a control in the UI is never the boundary; every route re-checks the perm
 ## Content lifecycle
 
 `CONTENT_STATES` = `draft` → `in_review` → `published` → `archived`
-([modules/content/state.ts](apps/api/src/modules/content/state.ts)).
+([modules/content/state.ts](../../apps/api/src/modules/content/state.ts)).
 
 Permitted transitions are explicit, and nothing else is allowed:
 
@@ -79,8 +79,8 @@ Write plain text and structured fields; the rich-text path sanitizes markup serv
 
 The publish transition accepts an optional **`publishAt`** (`date-time`) on
 `POST /api/v1/admin/content/:id/transition`
-([content/routes.ts](apps/api/src/modules/content/routes.ts),
-[content/service.ts](apps/api/src/modules/content/service.ts)):
+([content/routes.ts](../../apps/api/src/modules/content/routes.ts),
+[content/service.ts](../../apps/api/src/modules/content/service.ts)):
 
 - omit it and the item publishes now (`publishedAt` = now);
 - give a **future** timestamp and the item enters `published` with that `publishedAt`, and
@@ -115,7 +115,7 @@ published before a team or tournament may reference it.
 
 ## Media
 
-[modules/media](apps/api/src/modules/media) (MEDIA-001..010/015). The rules that matter to an
+[modules/media](../../apps/api/src/modules/media) (MEDIA-001..010/015). The rules that matter to an
 author:
 
 ### Uploads are validated by their bytes
@@ -125,16 +125,21 @@ author:
 1. bounds the work **before** decoding — a base64 string longer than the size cap is rejected
    without allocating, since base64 expands bytes by ~4/3;
 2. rejects non-base64, empty, and over-cap uploads (`mediaMaxBytes`, default 5 MB,
-   configurable);
+   configurable up to 16 MB, because an asset is one MongoDB document);
 3. detects the image type from the **magic-byte signature** (`detectImageType`) — never from a
    filename or a client-supplied MIME type (MEDIA-002);
-4. computes the SHA-256 of the bytes, which is the **content address** (MEDIA-007) and also
+4. removes embedded metadata (EXIF including GPS position, XMP, comments), keeping only the
+   orientation and colour profile;
+5. computes the SHA-256 of the remaining bytes, which is the **content address** (MEDIA-007) and also
    **deduplicates identical uploads**;
-5. stores the bytes through the storage adapter and records the asset as `staged`.
+6. stores the bytes through the storage adapter and records the asset as `staged`.
 
 Accepted types are the image signatures `detectImageType` recognizes (PNG, JPEG, WEBP — the
 same set the picker advertises). An unrecognized signature is refused whatever the file is
 named.
+
+Players upload through `POST /api/v1/media`, which publishes at once. It is limited to 30
+uploads an hour and 100 MB in total per account; staff accounts are exempt.
 
 ### Staged until explicitly published
 

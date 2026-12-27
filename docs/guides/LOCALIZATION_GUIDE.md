@@ -10,10 +10,10 @@ This describes current behavior. Where something is not implemented it says so.
 
 | Rule | Value | Source |
 |---|---|---|
-| Supported locales | `fa`, `en` | `SUPPORTED_LOCALES` in [apps/web/src/i18n/locale.ts](apps/web/src/i18n/locale.ts); mirrored by `SUPPORTED_LOCALES` in [apps/api/src/server.ts](apps/api/src/server.ts) and published at `GET /api/v1/meta` |
+| Supported locales | `fa`, `en` | `SUPPORTED_LOCALES` in [apps/web/src/i18n/locale.ts](../../apps/web/src/i18n/locale.ts); mirrored by `SUPPORTED_LOCALES` in [apps/api/src/server.ts](../../apps/api/src/server.ts) and published at `GET /api/v1/meta` |
 | Fallback locale | `fa` (I18N-003) | `DEFAULT_LOCALE` |
 | Direction | `fa` → `rtl`, `en` → `ltr` (section 17.5) | `LOCALE_DIRECTION` |
-| Intl tags | `fa` → `fa-IR`, `en` → `en-US` | `INTL_LOCALE` in [i18n/format.ts](apps/web/src/i18n/format.ts) |
+| Intl tags | `fa` → `fa-IR`, `en` → `en-US` | `INTL_LOCALE` in [i18n/format.ts](../../apps/web/src/i18n/format.ts) |
 | Anonymous preference key | `dragon.locale` in `localStorage` (I18N-006) | `LOCALE_STORAGE_KEY` |
 
 Both bundles currently hold **1,497 keys each**, and `locales.test.ts` asserts the two key
@@ -22,7 +22,7 @@ English placeholders, and that every literal `t()` key used in the app exists in
 
 ## Locale resolution
 
-`detectLocale(stored, preferred)` ([locale.ts](apps/web/src/i18n/locale.ts)) resolves in this
+`detectLocale(stored, preferred)` ([locale.ts](../../apps/web/src/i18n/locale.ts)) resolves in this
 order:
 
 1. a stored preference, if it is a supported locale;
@@ -30,7 +30,7 @@ order:
 3. `fa`.
 
 The URL is authoritative for the rendered locale. Every route is prefixed
-`/:locale(fa|en)` ([router.ts](apps/web/src/router.ts)) and `/` redirects to
+`/:locale(fa|en)` ([router.ts](../../apps/web/src/router.ts)) and `/` redirects to
 `/${activeLocale()}`, so a direct refresh or a shared link always renders the locale in the
 link rather than the last stored preference (TEST-017).
 
@@ -39,7 +39,7 @@ single place direction reaches the document; nothing else writes `dir`.
 
 ## Missing keys must never reach the UI
 
-`createI18n` is configured with a `missing` handler ([i18n/index.ts](apps/web/src/i18n/index.ts))
+`createI18n` is configured with a `missing` handler ([i18n/index.ts](../../apps/web/src/i18n/index.ts))
 that logs `console.error` and returns an **empty string**. A raw key never renders (I18N-009).
 Two independent guards back this:
 
@@ -75,15 +75,15 @@ Three mechanisms handle text whose direction differs from the page:
 | Mechanism | Where | Purpose |
 |---|---|---|
 | `dir="auto"` | rendered user-authored bodies and composer inputs | A Persian value inside an English page keeps its own base direction, and the reverse |
-| `isolate(value)` | [i18n/format.ts](apps/web/src/i18n/format.ts) | Wraps a value in a Unicode first-strong isolate (U+2068 … U+2069) so a code-like or Latin value cannot reorder the Persian sentence around it |
-| `.latin-value` | [styles/base.css](apps/web/src/styles/base.css) | Forces `direction: ltr` for values that are always Latin — usernames, SKUs, slugs, identifiers — so they read correctly inside RTL text |
+| `isolate(value)` | [i18n/format.ts](../../apps/web/src/i18n/format.ts) | Wraps a value in a Unicode first-strong isolate (U+2068 … U+2069) so a code-like or Latin value cannot reorder the Persian sentence around it |
+| `.latin-value` | [styles/base.css](../../apps/web/src/styles/base.css) | Forces `direction: ltr` for values that are always Latin — usernames, SKUs, slugs, identifiers — so they read correctly inside RTL text |
 
 Use `<bdi>` or `.latin-value` for any user-supplied Latin token rendered inside Persian
 prose. Interpolating a bare username into a Persian sentence reorders the punctuation.
 
 ### Numbers, dates and money
 
-Everything goes through [i18n/format.ts](apps/web/src/i18n/format.ts); nothing calls `Intl`
+Everything goes through [i18n/format.ts](../../apps/web/src/i18n/format.ts); nothing calls `Intl`
 directly in a view:
 
 - `formatNumber` / `formatDate` / `formatDateTime` / `formatRelativeTime` take an explicit
@@ -96,7 +96,7 @@ directly in a view:
 - Money: rial is the stored unit, Toman is the user-facing convention
   (`RIAL_PER_TOMAN = 10`, `rialToTomanParts`, `formatTomanValue`). No helper labels a value,
   so a rial amount cannot be displayed as if it were Toman. The authoritative Money contract
-  is [apps/api/src/shared/money.ts](apps/api/src/shared/money.ts); the web copy is a
+  is [apps/api/src/shared/money.ts](../../apps/api/src/shared/money.ts); the web copy is a
   display-side mirror and is marked as such.
 
 ### Server messages are not localized
@@ -121,11 +121,11 @@ The steps below are the complete sequence. `xx` is the new BCP 47 base tag.
 1. **Decide direction and Intl tag.** You need the base tag (`xx`), its direction, and the
    regional Intl tag (`xx-YY`).
 
-2. **[apps/web/src/i18n/locale.ts](apps/web/src/i18n/locale.ts)** — add `'xx'` to
+2. **[apps/web/src/i18n/locale.ts](../../apps/web/src/i18n/locale.ts)** — add `'xx'` to
    `SUPPORTED_LOCALES` and an entry to `LOCALE_DIRECTION`. Leave `DEFAULT_LOCALE` as `fa`
    unless a decision changes the fallback; I18N-003 fixes it at Persian today.
 
-3. **[apps/web/src/i18n/format.ts](apps/web/src/i18n/format.ts)** — add the `INTL_LOCALE`
+3. **[apps/web/src/i18n/format.ts](../../apps/web/src/i18n/format.ts)** — add the `INTL_LOCALE`
    entry (`xx: 'xx-YY'`). `Record<Locale, string>` makes this a type error until you do, so
    `npm run typecheck` will catch an omission.
 
@@ -133,14 +133,14 @@ The steps below are the complete sequence. `xx` is the new BCP 47 base tag.
    required: `locales.test.ts` fails on a missing or empty key, and on a value left identical
    to the English placeholder. Do not add keys to one file only.
 
-5. **[apps/web/src/i18n/index.ts](apps/web/src/i18n/index.ts)** — import the bundle and add it
+5. **[apps/web/src/i18n/index.ts](../../apps/web/src/i18n/index.ts)** — import the bundle and add it
    to `messages`. Note this grows the entry chunk; check the budget (step 9).
 
-6. **[apps/web/src/router.ts](apps/web/src/router.ts)** — extend **every** path matcher from
+6. **[apps/web/src/router.ts](../../apps/web/src/router.ts)** — extend **every** path matcher from
    `/:locale(fa|en)` to `/:locale(fa|en|xx)`. The matcher is repeated per route, so this is a
    mechanical find-and-replace across the file; a missed route 404s only in the new locale.
 
-7. **[apps/api/src/server.ts](apps/api/src/server.ts)** — add `'xx'` to the API's
+7. **[apps/api/src/server.ts](../../apps/api/src/server.ts)** — add `'xx'` to the API's
    `SUPPORTED_LOCALES`. This is what `GET /api/v1/meta` publishes and what request-level
    locale validation accepts. Content, games and tournaments carry
    per-locale translation objects keyed by this union, so **existing records will have no `xx`
@@ -148,7 +148,7 @@ The steps below are the complete sequence. `xx` is the new BCP 47 base tag.
    and record that decision.
 
 8. **Notification templates** — `notification_templates` records hold `locales` keyed by
-   locale ([modules/notifications/service.ts](apps/api/src/modules/notifications/service.ts)).
+   locale ([modules/notifications/service.ts](../../apps/api/src/modules/notifications/service.ts)).
    Existing approved templates have no `xx` entry, and a delivery with no localized template
    is recorded `suppressed`. New template versions must be authored and approved for `xx`.
 

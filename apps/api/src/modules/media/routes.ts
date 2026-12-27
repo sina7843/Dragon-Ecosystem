@@ -21,7 +21,7 @@ export interface MediaAdminDeps {
 }
 
 const errorResponses = {
-  400: { $ref: 'ErrorResponse#' }, 401: { $ref: 'ErrorResponse#' }, 403: { $ref: 'ErrorResponse#' }, 404: { $ref: 'ErrorResponse#' }, 409: { $ref: 'ErrorResponse#' }, 413: { $ref: 'ErrorResponse#' }, 422: { $ref: 'ErrorResponse#' }
+  400: { $ref: 'ErrorResponse#' }, 401: { $ref: 'ErrorResponse#' }, 403: { $ref: 'ErrorResponse#' }, 404: { $ref: 'ErrorResponse#' }, 409: { $ref: 'ErrorResponse#' }, 413: { $ref: 'ErrorResponse#' }, 422: { $ref: 'ErrorResponse#' }, 429: { $ref: 'ErrorResponse#' }
 } as const;
 const idParam = { type: 'object', required: ['id'], additionalProperties: false, properties: { id: { type: 'string' } } };
 const altSchema = { type: 'object', additionalProperties: false, properties: { fa: { type: 'string', maxLength: 300 }, en: { type: 'string', maxLength: 300 } } };
@@ -43,7 +43,8 @@ export function registerMediaRoutes(app: FastifyInstance, deps: MediaAdminDeps):
   // Self-service upload for any signed-in user (avatars, and any picker in the app). It
   // uploads and publishes in one step so the caller gets an immediately usable /media URL,
   // without needing the content.publish capability the admin media surface requires. Bytes
-  // are still validated by signature and capped, and content-addressing dedups uploads.
+  // are still validated by signature and capped, and content-addressing dedups uploads. A
+  // per-account rate and storage quota keep one player from filling the database.
   app.post(
     '/media',
     {
@@ -58,6 +59,9 @@ export function registerMediaRoutes(app: FastifyInstance, deps: MediaAdminDeps):
     },
     async (request, reply) => {
       const body = request.body as { data: string; alt?: { fa?: string; en?: string } };
+      // Staff share this route through the editors, and are accountable by role instead.
+      const permissions = await deps.authorization.effectivePermissions(actor(request));
+      if (!permissions.can({ permission: PERMISSIONS.adminAccess })) await deps.media.assertUploadAllowed(actor(request));
       const staged = await deps.media.upload(request.requestContext, actor(request), { data: body.data, ...(body.alt === undefined ? {} : { alt: body.alt }) });
       // A fresh upload is `staged`; dedup can return an already-published asset.
       const record = staged.state === 'published' ? staged : await deps.media.publish(request.requestContext, staged._id, staged.version);

@@ -2,7 +2,10 @@
 setlocal enabledelayedexpansion
 title Dragon Ecosystem - Seed Demo Data
 
-cd /d D:\CLaude\Dragon-Ecosystem-Windows-Starter
+cd /d "%~dp0"
+
+rem Local demo only: sign-in reads its one-time code from the dev SMS inbox.
+set ENABLE_DEV_ROUTES=true
 
 echo.
 echo ========================================
@@ -48,9 +51,9 @@ echo Demo data ready.
 echo.
 echo Open:  http://localhost:8080
 echo.
-echo Sign in with any demo mobile listed in DEMO_DATA.md. Request the one-time code
+echo Sign in with any demo mobile listed in docs\guides\DEMO_DATA.md. Request the one-time code
 echo through the normal sign-in screen first, then read it from the dev SMS inbox
-echo (see DEMO_DATA.md) - no real SMS is sent and no code is printed here.
+echo (see docs\guides\DEMO_DATA.md) - no real SMS is sent and no code is printed here.
 echo.
 echo To refresh only the recreatable demo content:  SEED-DEMO.bat --reset --confirm
 echo ========================================

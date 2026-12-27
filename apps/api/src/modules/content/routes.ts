@@ -41,6 +41,28 @@ function adminView(item: ContentItemRecord) {
   return { id: _id, ...rest };
 }
 
+const contentTranslation = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    title: { type: 'string' },
+    summary: { type: 'string' },
+    body: { type: 'string' },
+    seoTitle: { type: 'string' },
+    seoDescription: { type: 'string' }
+  }
+} as const;
+
+/** Shared by create and update. */
+const contentFields = {
+  translations: { type: 'object', additionalProperties: false, properties: { fa: contentTranslation, en: contentTranslation } },
+  slugs: { type: 'object', additionalProperties: false, properties: { fa: { type: 'string' }, en: { type: 'string' } } },
+  categorySlugs: { type: 'array', items: { type: 'string' } },
+  tagSlugs: { type: 'array', items: { type: 'string' } },
+  gameId: { type: ['string', 'null'] },
+  coverImageUrl: { type: ['string', 'null'] }
+} as const;
+
 export function registerContentRoutes(app: FastifyInstance, deps: ContentDeps): void {
   const guards = createSessionGuards(deps.identity);
   const gate = (permission: Parameters<typeof requirePermission>[1]) => ({
@@ -204,7 +226,7 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentDeps): 
       schema: {
         tags: ['content'],
         summary: 'Create a content draft.',
-        body: { type: 'object', additionalProperties: true, required: ['type'], properties: { type: { type: 'string' } } },
+        body: { type: 'object', additionalProperties: false, required: ['type', 'translations'], properties: { type: { type: 'string' }, ...contentFields } },
         response: { 201: { type: 'object', additionalProperties: true }, ...errorResponses }
       }
     },
@@ -246,9 +268,9 @@ export function registerContentRoutes(app: FastifyInstance, deps: ContentDeps): 
         params: { type: 'object', required: ['id'], additionalProperties: false, properties: { id: { type: 'string' } } },
         body: {
           type: 'object',
-          additionalProperties: true,
+          additionalProperties: false,
           required: ['expectedVersion'],
-          properties: { expectedVersion: { type: 'integer', minimum: 1 } }
+          properties: { expectedVersion: { type: 'integer', minimum: 1 }, ...contentFields }
         },
         response: { 200: { type: 'object', additionalProperties: true }, ...errorResponses }
       }

@@ -4,6 +4,7 @@ import { runMigrations } from '../../shared/db/migrations.ts';
 import { allMigrations } from '../../migrations.ts';
 import { createTestDatabase, type TestDatabase } from '../../shared/db/test-support.ts';
 import { createRequestContext } from '../../shared/context.ts';
+import { ForbiddenError } from '../../shared/errors.ts';
 import { newId } from '../../shared/ids.ts';
 import { LedgerService, LEDGER_COLLECTIONS } from '../ledger/index.ts';
 import { PrizesService } from './service.ts';
@@ -148,6 +149,17 @@ describe('cash entitlement lifecycle (finance)', () => {
     const paid = await prizes.payEntitlement(ctx('fin2'), id, { expectedVersion: 2, reason: 'bank transfer done', settlementEvidence: 'REF-2026-0001' });
     assert.equal(paid.state, 'paid');
     assert.equal(paid.settlementEvidence, 'REF-2026-0001');
+  });
+
+  test('the approver cannot also pay the entitlement (dual control)', async () => {
+    const { id } = await pendingEntitlement();
+    const operator = ctx('fin');
+    await prizes.approveEntitlement(operator, id, { expectedVersion: 1, reason: 'verified winner' });
+    await assert.rejects(
+      () => prizes.payEntitlement(operator, id, { expectedVersion: 2, reason: 'pay myself', settlementEvidence: 'bank-ref-1' }),
+      (e: unknown) => e instanceof ForbiddenError
+    );
+    assert.equal((await prizes.payEntitlement(ctx('fin2'), id, { expectedVersion: 2, reason: 'settled', settlementEvidence: 'bank-ref-1' })).state, 'paid');
   });
 
   test('paying without settlement evidence is rejected', async () => {

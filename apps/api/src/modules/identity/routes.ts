@@ -409,9 +409,10 @@ export function registerIdentityRoutes(
     }
   );
 
-  // DEC-041: the mock inbox is a development and test facility. The route is not
-  // registered at all in production, so it cannot be reached there.
-  if (config.env !== 'production') {
+  // DEC-041: the mock inbox is a development and test facility. Reading it signs anyone in
+  // as anyone, so it needs the same explicit flag as the other dev routes and is never
+  // registered in production.
+  if (config.devRoutesEnabled) {
     app.get(
       '/dev/sms-inbox',
       {

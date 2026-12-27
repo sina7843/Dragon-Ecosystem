@@ -27,7 +27,7 @@ before(async () => {
   fixture = await createTestDatabase();
   await runMigrations(fixture.database.db, allMigrations);
   await seedSystemConfiguration(fixture.database.db);
-  const config = loadConfig({ NODE_ENV: 'test' });
+  const config = loadConfig({ NODE_ENV: 'test', ENABLE_DEV_ROUTES: 'true' });
   const identity = buildIdentity(fixture.database, config);
   const games = buildGames(fixture.database);
   const teams = buildTeams(fixture.database, games, identity);

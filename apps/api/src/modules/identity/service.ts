@@ -106,12 +106,15 @@ export class IdentityService {
   readonly #config: AuthConfig;
   readonly #sms: SmsAdapter;
   readonly #env: Environment;
+  /** Role data belongs to the admin module, so the composition root supplies this check. */
+  readonly #isSuperAdmin: (accountId: EntityId) => Promise<boolean>;
 
-  constructor(database: Database, config: AuthConfig, sms: SmsAdapter, env: Environment) {
+  constructor(database: Database, config: AuthConfig, sms: SmsAdapter, env: Environment, isSuperAdmin: (accountId: EntityId) => Promise<boolean>) {
     this.#database = database;
     this.#config = config;
     this.#sms = sms;
     this.#env = env;
+    this.#isSuperAdmin = isSuperAdmin;
   }
 
   get #db() {
@@ -134,6 +137,10 @@ export class IdentityService {
     });
   }
 
+  async #consume(bucket: string, value: string, limit: number): Promise<boolean> {
+    return (await consumeRateLimit(this.#db, bucketKey(bucket, value), limit, this.#config.otpWindowSeconds)).allowed;
+  }
+
   /**
    * Issues an OTP. The response is identical for known and unknown numbers.
    * AUTH-002: limited per mobile and per IP with separate buckets.
@@ -147,20 +154,13 @@ export class IdentityService {
     const canonical = normalizeIranianMobile(input.mobile);
     const locale = SUPPORTED_LOCALES.has(input.locale) ? input.locale : DEFAULT_LOCALE;
 
-    const perMobile = await consumeRateLimit(
-      this.#db,
-      bucketKey('otp:mobile', canonical),
-      this.#config.otpRequestsPerMobile,
-      this.#config.otpWindowSeconds
-    );
-    const perIp = await consumeRateLimit(
-      this.#db,
-      bucketKey('otp:ip', input.ip),
-      this.#config.otpRequestsPerIp,
-      this.#config.otpWindowSeconds
-    );
+    // The IP is charged first and stops here when blocked, so one blocked caller cannot
+    // keep spending the quota of other people's numbers.
+    const allowed =
+      (await this.#consume('otp:ip', input.ip, this.#config.otpRequestsPerIp)) &&
+      (await this.#consume('otp:mobile', canonical, this.#config.otpRequestsPerMobile));
 
-    if (!perMobile.allowed || !perIp.allowed) {
+    if (!allowed) {
       await this.#recordSecurityEvent(null, 'otp.rate_limited', input.correlationId, {
         mobile: maskMobile(canonical)
       });
@@ -220,14 +220,12 @@ export class IdentityService {
   }): Promise<AuthenticatedSession> {
     const canonical = normalizeIranianMobile(input.mobile);
 
-    // Verification attempts are limited separately from code issuance.
-    const attempts = await consumeRateLimit(
-      this.#db,
-      bucketKey('otp:verify', canonical),
-      this.#config.otpRequestsPerMobile * this.#config.otpMaxAttempts,
-      this.#config.otpWindowSeconds
-    );
-    if (!attempts.allowed) throw new RateLimitError('Too many attempts. Try again later.');
+    // Verification attempts are limited separately from code issuance, IP first as above.
+    const { otpMaxAttempts, otpRequestsPerIp, otpRequestsPerMobile } = this.#config;
+    const allowed =
+      (await this.#consume('otp:verify_ip', input.ip, otpRequestsPerIp * otpMaxAttempts)) &&
+      (await this.#consume('otp:verify', canonical, otpRequestsPerMobile * otpMaxAttempts));
+    if (!allowed) throw new RateLimitError('Too many attempts. Try again later.');
 
     const challenge = await otpChallenges(this.#db).findOne(
       { canonical, status: 'pending' },
@@ -240,8 +238,13 @@ export class IdentityService {
       throw invalidOtp();
     }
 
-    if (challenge.attempts >= this.#config.otpMaxAttempts) {
-      await otpChallenges(this.#db).updateOne({ _id: challenge._id }, { $set: { status: 'failed' } });
+    // Claim the attempt before comparing, so parallel guesses cannot exceed the cap.
+    const attempt = await otpChallenges(this.#db).updateOne(
+      { _id: challenge._id, status: 'pending', attempts: { $lt: otpMaxAttempts } },
+      { $inc: { attempts: 1 } }
+    );
+    if (attempt.matchedCount === 0) {
+      await otpChallenges(this.#db).updateOne({ _id: challenge._id, status: 'pending' }, { $set: { status: 'failed' } });
       await this.#recordSecurityEvent(null, 'otp.locked', input.correlationId, {
         mobile: maskMobile(canonical)
       });
@@ -250,7 +253,6 @@ export class IdentityService {
 
     const expected = hashOtpCode(this.#config.secret, challenge._id, input.code);
     if (!safeEquals(expected, challenge.codeHash)) {
-      await otpChallenges(this.#db).updateOne({ _id: challenge._id }, { $inc: { attempts: 1 } });
       await this.#recordSecurityEvent(null, 'otp.failed', input.correlationId, {
         mobile: maskMobile(canonical)
       });
@@ -548,6 +550,11 @@ export class IdentityService {
     if (reason.trim() === '') throw new ValidationError('A reason is required.');
     const account = await accounts(this.#db).findOne({ _id: accountId });
     if (account === null) throw new NotFoundError('Unknown account.');
+    // Every suspend path ends here, so a lower role cannot lock out a super administrator.
+    const actorId = context.actor.accountId;
+    if ((await this.#isSuperAdmin(accountId)) && (actorId === null || !(await this.#isSuperAdmin(actorId)))) {
+      throw new ForbiddenError('Only a super administrator can change that account.');
+    }
     // Transitioning to the current state is an idempotent no-op. This keeps a caller that
     // pairs a suspension with other state (e.g. moderation acting on a case) safely
     // retryable: a retry after a partial failure re-issues the suspend without hitting
