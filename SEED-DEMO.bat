@@ -2,7 +2,10 @@
 setlocal enabledelayedexpansion
 title Dragon Ecosystem - Seed Demo Data
 
-cd /d D:\CLaude\Dragon-Ecosystem-Windows-Starter
+cd /d "%~dp0"
+
+rem Local demo only: sign-in reads its one-time code from the dev SMS inbox.
+set ENABLE_DEV_ROUTES=true
 
 echo.
 echo ========================================

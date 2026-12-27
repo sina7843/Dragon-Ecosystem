@@ -62,14 +62,15 @@ function publishedPorts(block: string): string[] {
 }
 
 /**
- * The one shape the public mapping may take: `host:container`, where the host part is
- * either a literal port or a `${VAR:-default}` substitution carrying its default.
+ * The one shape the public mapping may take: `address:host:container`, where the address is
+ * `${WEB_BIND_ADDRESS:-127.0.0.1}` and the host part is either a literal port or a
+ * `${VAR:-default}` substitution carrying its default.
  *
- * Anything else — an added interface prefix, a bare container port, a second variable
+ * Anything else — a missing or non-loopback default address, a bare container port, a second variable
  * without a default — fails to match and therefore fails the test, which is the point:
  * the host port is configurable, the contract around it is not.
  */
-const PUBLISHED_MAPPING = /^(?:(?<literal>\d{1,5})|\$\{(?<variable>[A-Z][A-Z0-9_]*):-(?<fallback>\d{1,5})\}):(?<container>\d{1,5})$/;
+const PUBLISHED_MAPPING = /^\$\{WEB_BIND_ADDRESS:-127\.0\.0\.1\}:(?:(?<literal>\d{1,5})|\$\{(?<variable>[A-Z][A-Z0-9_]*):-(?<fallback>\d{1,5})\}):(?<container>\d{1,5})$/;
 
 describe('default docker-compose.yml', () => {
   const compose = read('docker-compose.yml');
@@ -96,12 +97,12 @@ describe('default docker-compose.yml', () => {
    * of published mappings are each asserted separately and a change to any one of them
    * fails on its own.
    */
-  test('nginx publishes exactly one mapping, defaulting to host 8080', () => {
+  test('nginx publishes exactly one mapping, defaulting to loopback port 8080', () => {
     const mappings = publishedPorts(web);
     assert.equal(mappings.length, 1, `web must publish exactly one mapping, found ${JSON.stringify(mappings)}`);
 
     const parsed = PUBLISHED_MAPPING.exec(mappings[0] as string);
-    assert.notEqual(parsed, null, `web port mapping "${mappings[0] as string}" is not a recognised host:container form`);
+    assert.notEqual(parsed, null, `web port mapping "${mappings[0] as string}" is not a recognised loopback host:container form`);
     const { literal, fallback, container } = parsed?.groups ?? {};
 
     // The container target never changes: nginx listens on 8080 inside the image.
@@ -126,6 +127,22 @@ describe('default docker-compose.yml', () => {
   test('the api trusts nginx as its reverse proxy', () => {
     assert.match(api, /TRUSTED_PROXIES:\s*172\.28\.0\.10/);
     assert.match(web, /ipv4_address:\s*172\.28\.0\.10/);
+  });
+
+  test('a TLS terminator in front of nginx can be trusted without editing the file', () => {
+    assert.match(api, /TRUSTED_PROXIES:\s*172\.28\.0\.10\$\{TLS_PROXY_ADDRESS:\+,\$\{TLS_PROXY_ADDRESS\}\}/);
+  });
+
+  test('required production values are passed through and never given a fallback', () => {
+    for (const name of ['AUTH_SECRET', 'PAYMENTS_CALLBACK_SECRET', 'ANALYTICS_PSEUDONYM_SALT', 'PUBLIC_ORIGIN']) {
+      assert.ok(api.includes(`${name}: \${${name}:-}`), `${name} must come from the environment only`);
+    }
+  });
+});
+
+describe('docker-compose.override.yml', () => {
+  test('development routes are off unless the environment asks for them', () => {
+    assert.match(read('docker-compose.override.yml'), /ENABLE_DEV_ROUTES:\s*\$\{ENABLE_DEV_ROUTES:-false\}/);
   });
 });
 

@@ -27,7 +27,7 @@ const CANONICAL = '+989123456789';
 before(async () => {
   fixture = await createTestDatabase();
   await runMigrations(fixture.database.db, allMigrations);
-  config = loadConfig({ NODE_ENV: 'test' });
+  config = loadConfig({ NODE_ENV: 'test', ENABLE_DEV_ROUTES: 'true' });
   const identity = buildIdentity(fixture.database, config);
   service = identity.service;
   app = buildServer(config, { database: fixture.database, identity });

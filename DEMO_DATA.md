@@ -99,6 +99,12 @@ All mobiles are in the fixed demo band `0912900XXXX`. Sign in with any of them (
 
    It returns the most recent codes for that number. Enter the code to finish sign-in.
 
+The inbox hands out sign-in codes to anyone who can reach it, so it exists only when
+`ENABLE_DEV_ROUTES=true`. `Dragon.bat` and `SEED-DEMO.bat` set that for you. If you start the
+stack by hand, set it yourself (`ENABLE_DEV_ROUTES=true docker compose up -d`, or
+`$env:ENABLE_DEV_ROUTES='true'` first in PowerShell). The stack listens on this machine only;
+do not combine the flag with a `WEB_BIND_ADDRESS` other machines can reach.
+
 The seeder itself already created every account through this same OTP flow; it never
 mints a session or bypasses authentication, and it never prints a code.
 
@@ -155,7 +161,8 @@ mints a session or bypasses authentication, and it never prints a code.
 - Administration → Finance: the Dragon Coin hold list and the cash-entitlement queue.
   Capture and approve need `finance.manage`; force-release and marking an entitlement
   **paid** need `finance.approve`, so `demo_finance` is offered the first pair and not the
-  second, with a note saying why.
+  second, with a note saying why. The approver of an entitlement cannot also pay it, so the
+  seeded **paid** one was approved by finance and settled by the super administrator.
 - Administration → Support: the support case queue and account-recovery triage. Recovery
   is triage-only by design — there is no approval path on the screen or on the server.
 - Administration → Operations: the metrics snapshot, the alert list with acknowledgement,
@@ -229,6 +236,8 @@ The demo reflects Phase-1 fail-closed behavior:
 - **"refused: … NODE_ENV" / "database … does not contain a dev marker"**: the stack is not in
   development mode or is pointed at a non-dev database. Confirm `docker-compose.override.yml`
   is present and re-run `Dragon.bat`.
+- **The SMS inbox answers 404**: the stack was started without `ENABLE_DEV_ROUTES=true`.
+  Re-run `Dragon.bat`.
 - **Seeder can't read a dev OTP**: the API must be in development mode (mock SMS stores codes
   only outside production). Re-run `Dragon.bat`.
 - **`docker compose exec` fails**: the services may still be starting — wait a few seconds and

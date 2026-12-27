@@ -9,7 +9,9 @@ services:
       PAYMENTS_CALLBACK_SECRET: local-development-payment-secret-1234567890-abcdef
       ANALYTICS_PSEUDONYM_SALT: local-development-analytics-salt-1234567890-abcdef
       PUBLIC_ORIGIN: ""
-      ENABLE_DEV_ROUTES: "false"
+      # Off unless asked for: it exposes the SMS inbox and role grants without sign-in.
+      # Dragon.bat and SEED-DEMO.bat set it, because demo sign-in reads its code there.
+      ENABLE_DEV_ROUTES: ${ENABLE_DEV_ROUTES:-false}
       # Deterministic mock payment provider (never a live provider) so demo purchases work.
       PAYMENTS_MOCK_ENABLED: "true"
       # Paid tournament entry (OD-007). Development only, and only meaningful alongside the
@@ -17,9 +19,9 @@ services:
       # (.env.example ships it as false). Without it, checkout, the Dragon-Coin hold, and
       # the pending-payment registration state have no data to review.
       PAID_TOURNAMENTS_ENABLED: "true"
-      # Match the web client's 20 MB image cap so a large PNG isn't rejected by an opaque
+      # Match the web client's 16 MB image cap so a large PNG isn't rejected by an opaque
       # body-limit 413 before the service can validate it. The service still enforces this cap.
-      MEDIA_MAX_BYTES: "20000000"
+      MEDIA_MAX_BYTES: "16000000"
       # Demo and local review sign in as the same handful of accounts repeatedly, which
       # exhausts the production-shaped per-mobile OTP budget within minutes. Raised here
       # only — production keeps the default — matching what the browser suite already does

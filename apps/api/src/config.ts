@@ -108,8 +108,8 @@ export interface AppConfig {
    */
   readonly trustedProxies: readonly string[];
   /**
-   * Whether development-only privileged routes (notably the unauthenticated
-   * `/api/v1/dev/grant-role`) are registered. Fail-closed: this is true only when
+   * Whether development-only privileged routes (the unauthenticated
+   * `/api/v1/dev/grant-role` and `/api/v1/dev/sms-inbox`) are registered. Fail-closed: this is true only when
    * `ENABLE_DEV_ROUTES=true` is explicitly set AND the environment is not
    * production. Production never enables it regardless of the flag, so a missing
    * or stray flag can never expose the route in a real deployment.
@@ -122,6 +122,8 @@ const DEVELOPMENT_MONGO_URI = 'mongodb://mongo:27017/dragon';
 /** Development-only placeholder; production startup fails without a real secret. */
 const DEVELOPMENT_AUTH_SECRET = 'development-only-insecure-auth-secret';
 const MIN_SECRET_LENGTH = 32;
+/** Wording every placeholder committed here carries; config.test.ts keeps the two in step. */
+const COMMITTED_PLACEHOLDER = /development|e2e-only|placeholder|change[-_ ]?me/i;
 const DEFAULT_PORT = 3000;
 /** Containers must listen on all interfaces; the published surface is controlled by Compose. */
 const DEFAULT_HOST = '0.0.0.0';
@@ -159,21 +161,6 @@ function parseMongoUri(raw: string | undefined, env: Environment, problems: stri
   return value;
 }
 
-function parseAuthSecret(raw: string | undefined, env: Environment, problems: string[]): string {
-  const value = raw ?? '';
-  if (value === '') {
-    if (env === 'production') {
-      problems.push('AUTH_SECRET is required when NODE_ENV=production');
-      return '';
-    }
-    return DEVELOPMENT_AUTH_SECRET;
-  }
-  if (value.length < MIN_SECRET_LENGTH) {
-    problems.push(`AUTH_SECRET must be at least ${String(MIN_SECRET_LENGTH)} characters`);
-  }
-  return value;
-}
-
 function parsePositiveInteger(
   raw: string | undefined,
   fallback: number,
@@ -186,6 +173,15 @@ function parsePositiveInteger(
     problems.push(`${name} must be a positive integer (received "${raw}")`);
     return fallback;
   }
+  return value;
+}
+
+/** Bytes are stored in one MongoDB document, which cannot exceed 16 MiB. */
+const MEDIA_BYTES_CEILING = 16_000_000;
+
+function parseMediaMaxBytes(raw: string | undefined, problems: string[]): number {
+  const value = parsePositiveInteger(raw, 5_000_000, 'MEDIA_MAX_BYTES', problems);
+  if (value > MEDIA_BYTES_CEILING) problems.push(`MEDIA_MAX_BYTES must not exceed ${String(MEDIA_BYTES_CEILING)}`);
   return value;
 }
 
@@ -258,6 +254,10 @@ function parseRequiredSecret(raw: string | undefined, env: Environment, name: st
   if (value.length < MIN_SECRET_LENGTH) {
     problems.push(`${name} must be at least ${String(MIN_SECRET_LENGTH)} characters`);
   }
+  // A value published in this repository is public, however long it is.
+  if (env === 'production' && COMMITTED_PLACEHOLDER.test(value)) {
+    problems.push(`${name} is a committed placeholder; generate a real secret for production`);
+  }
   return value;
 }
 
@@ -271,22 +271,9 @@ function parsePayments(source: NodeJS.ProcessEnv, env: Environment, problems: st
   const mockFlag = (source['PAYMENTS_MOCK_ENABLED'] ?? '').toLowerCase();
   const mockEnabled = env === 'production' ? mockFlag === 'true' : mockFlag !== 'false';
 
-  const rawSecret = source['PAYMENTS_CALLBACK_SECRET'] ?? '';
-  let callbackSecret = rawSecret;
-  if (rawSecret === '') {
-    if (env === 'production') {
-      problems.push('PAYMENTS_CALLBACK_SECRET is required when NODE_ENV=production');
-      callbackSecret = '';
-    } else {
-      callbackSecret = DEVELOPMENT_PAYMENTS_CALLBACK_SECRET;
-    }
-  } else if (rawSecret.length < MIN_SECRET_LENGTH) {
-    problems.push(`PAYMENTS_CALLBACK_SECRET must be at least ${String(MIN_SECRET_LENGTH)} characters`);
-  }
-
   return {
     mockEnabled,
-    callbackSecret,
+    callbackSecret: parseRequiredSecret(source['PAYMENTS_CALLBACK_SECRET'], env, 'PAYMENTS_CALLBACK_SECRET', DEVELOPMENT_PAYMENTS_CALLBACK_SECRET, problems),
     purchaseTtlSeconds: parsePositiveInteger(source['PAYMENTS_PURCHASE_TTL_SECONDS'], 900, 'PAYMENTS_PURCHASE_TTL_SECONDS', problems)
   };
 }
@@ -348,12 +335,12 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     // OD-026 fail-closed: no external analytics tracker unless explicitly enabled.
     analyticsExternalEnabled: (source['ANALYTICS_EXTERNAL_ENABLED'] ?? '').toLowerCase() === 'true',
     pseudonymSalt: parseRequiredSecret(source['ANALYTICS_PSEUDONYM_SALT'], env, 'ANALYTICS_PSEUDONYM_SALT', DEVELOPMENT_PSEUDONYM_SALT, problems),
-    // MEDIA-001: default 5 MB cap on uploads; a valid positive override is honoured.
-    mediaMaxBytes: parsePositiveInteger(source['MEDIA_MAX_BYTES'], 5_000_000, 'MEDIA_MAX_BYTES', problems),
+    // MEDIA-001: default 5 MB cap on uploads; a valid override is honoured up to the ceiling.
+    mediaMaxBytes: parseMediaMaxBytes(source['MEDIA_MAX_BYTES'], problems),
     sms: parseSms(source, env, problems),
     publicOrigin: parsePublicOrigin(source['PUBLIC_ORIGIN'], env, problems),
     auth: {
-      secret: parseAuthSecret(source['AUTH_SECRET'], env, problems),
+      secret: parseRequiredSecret(source['AUTH_SECRET'], env, 'AUTH_SECRET', DEVELOPMENT_AUTH_SECRET, problems),
       otpTtlSeconds: parsePositiveInteger(source['OTP_TTL_SECONDS'], 120, 'OTP_TTL_SECONDS', problems),
       otpResendSeconds: parsePositiveInteger(source['OTP_RESEND_SECONDS'], 60, 'OTP_RESEND_SECONDS', problems),
       otpMaxAttempts: parsePositiveInteger(source['OTP_MAX_ATTEMPTS'], 5, 'OTP_MAX_ATTEMPTS', problems),
